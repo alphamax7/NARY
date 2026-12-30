@@ -9,8 +9,8 @@ T(m) \;=\; \bigl(c_{\text{LLL}}(m) + c_{\text{node}}\bigr)\cdot 4\cdot 10^{k(m)-
 \qquad D = \log_{10} N .
 $$
 
-Measured in this repo (Python): `c_node ≈ 1 µs`, `c_LLL(m=3) ≈ 0.05 s`, so
-`c_LLL / c_node ≈ 5·10^4`.
+Measured in this repo (Python): `c_node ≈ 1 µs`, `c_LLL(m=3) ≈ 0.05 s` (before the
+incremental LLL), so `c_LLL / c_node ≈ 5·10^4`.
 
 ## Done
 
@@ -22,44 +22,55 @@ Measured in this repo (Python): `c_node ≈ 1 µs`, `c_LLL(m=3) ≈ 0.05 s`, so
 3. **Cost documented** — `python/README.md` has the model, the 5·10^4 ratio and the `D ≈ 28` crossover.
 4. **Positioning** — `nary.rho` adds `factor`, `pollard_rho`, `is_prime`, `primes_below`;
    the README says rho beats ladder + Coppersmith and names the deterministic niche.
-5. **Streaming ladder** (report item 1) — `ladder_stream(n)`: rung `k` is the ascending list
-   of units mod `10^k`, so the walk needs O(1) memory; same answers and same `tested` counts
-   as `ladder` (tested on 4..4000).
-6. **Wheel** (report item 2) — `ladder_wheel(n, wheel)`: tests only numbers coprime to a
-   wheel (10, 30, 210, 30030), after trial-dividing the wheel's own primes.
-7. **Lehman with a sieve** (report item 4) — `lehman(n)`: deterministic `O(n^(1/3))`, the
-   `a^2 - 4kn = b^2` search filtered by 20 primes (a QR table per prime).
+5. **Streaming ladder** — `ladder_stream(n)`: rung `k` is the ascending list of units mod
+   `10^k`, so the walk needs O(1) memory; same answers and same `tested` counts as `ladder`.
+6. **Wheel** — `ladder_wheel(n, wheel)`: tests only numbers coprime to a wheel (30, 210,
+   30030), after trial-dividing the wheel's own primes.
+7. **Lehman with a sieve** — `lehman(n)`: deterministic `O(n^(1/3))`, the `a^2 - 4kn = b^2`
+   search filtered by 20 primes; the window is `n^(1/6)/(4√k)` (proof/06 Theorem 6.1),
+   measured 1.94 s → 0.29 s on a factor just above `cbrt(n)`.
 8. **Smooth modulus for `ladder_cut`** — `smooth_modulus(n, limit)` picks a smooth
    `r >= n^(1/4)` minimising `(c_LLL(m)+1)*phi(r)`; at 24 digits it gives 1.38e6 candidates
    against 4e6 for `10^k`.
+9. **Incremental LLL** — `lll()` updates `mu` and `B` in O(n) per swap (textbook exchange
+   formulas) instead of recomputing Gram–Schmidt: Coppersmith `m=3` 0.056 s → 0.005 s,
+   `m=5` 1.32 s → 0.035 s.
+10. **Proofs** — `proof/06-lehman.md` (Lehman window, QR sieve, wheel density) and
+    Corollary 1.12 (streaming) added.
+11. **Progress bar** — optional tqdm bar: `ladder(progress=True)`, `ladder_cut(progress=True)`,
+    `python -m nary --progress N`.
 
 ## Remaining
 
-
+- **Stream the candidate list in `ladder_cut`** — the rung path builds `4·10^(k-1)` `Rung`
+  objects and then `cands = [node.a for node in rung]` (measured 77 MB peak at `k = 6`);
+  enumerate `a` in `range(1, r)` with `gcd(a, 10) == 1` instead, and make the smooth path a
+  generator. The lattice is small (dim `2m`, entries of `m·log N` bits) — the candidate list
+  is the memory.
+- **Integer-only LLL** — replace `Fraction` with Cohen's integer `d_i`/`λ` formulation.
 - **Pollard–Strassen** — the deterministic `N^(1/4+o(1))` method that is the better answer
   to "deterministic factoring" than ladder + Coppersmith.
+- **Big-integer backend** — everything is `u64`/`u128` (Rust) or Python ints; a limb
+  backend would let the Rust crate take `N` above 64 bits.
+- **Benchmark `c_node` and `c_LLL` in Rust** — the `5·10^4` ratio is a Python number.
 - **Literature note** — Hittmeir `N^(2/9+o(1))`, Harvey `O(N^(1/5) log^(16/5) N)`: the
   deterministic exponent has moved past 1/4; nary's `1/3` is not competitive.
 
-## Superseded by the report
-
-- **Bit rungs (base 2)** — subsumed by the wheel: 0.5 density vs 0.192 for a 30030 wheel.
-- **Benchmark `c_node` and `c_LLL` in Rust** — still open, but the Python ratio `5·10^4`
-  is what the cost model uses.
-
-
 ## Checked and rejected
 
-- **Base `2^32` rungs.** Coarser than base 10 (overshoot up to `2^32` vs `< 10×`), and base
-  10 already has the smaller unit fraction (`0.4r` vs `0.5r`).
+- **Warm-starting LLL across candidates.** The determinant is independent of `c` (Lemma 4.3)
+  but every entry of the rows `f^i = (x + c)^i` depends on `c`; a reduced basis of
+  `L(c₁)` is not a reduced basis of `L(c₂)`.
+- **Depth-first ladder.** `ladder_stream` already enumerates the same order in O(1) memory;
+  DFS would only change the order (and lose "first hit is the smallest factor").
+- **Sliding window of short vectors.** LLL needs the whole basis; and the lattice is tiny
+  compared with the candidate list.
+- **Base `2^32` rungs** and **bit rungs (base 2)** — the wheel dominates both (0.192 density
+  for `W = 30030`).
 - **`m = 2` for 64-bit `N`.** A continuous-model artifact; with the discrete rung
   `k = ⌈e(m)·D⌉`, `m = 3` is better at that size.
-- **Multi-limb Coppersmith (`N^(3/16)`).** The bivariate form already gives exactly `N^(1/4)`:
-  `W = N/r`, `XY < W^(2/3)` ⇒ `r > N^(1/4)`. The second unknown adds no information because
-  `q₀ ≡ N·p₀⁻¹ (mod r)` is determined.
-- **"Batch Coppersmith" (Cohn–Heninger).** Unverified attribution; every candidate's lattice
-  has the same determinant (independent of `c`, Lemma 4.3) but different entries, so a warm
-  start is not a straight reuse. Research spike only.
+- **Multi-limb Coppersmith (`N^(3/16)`).** The bivariate form already gives exactly `N^(1/4)`.
+- **"Batch Coppersmith" (Cohn–Heninger).** Unverified attribution.
 
 ## Open question
 
