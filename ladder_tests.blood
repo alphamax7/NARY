@@ -1,0 +1,131 @@
+/// Tests for the least-significant-digit ladder: factor pairs, the forced partner digit,
+/// the empty elimination step, rung sizes, and prime inputs.
+namespace factor
+
+/// The factor pair `ladder` finds, or an all-zero marker when it finds none.
+priv fn found(n: u64) -> Factor {
+    let opt: Option<Factor> = ladder(n) ?? .None
+    match opt {
+        .Some(f) => f,
+        .None => Factor { a: 0u64, b: 0u64, width: 0u32, tested: 0u64 },
+    }
+}
+
+/// The four rung-1 nodes of `n`.
+priv fn rung1(n: u64) -> Vec<Rung> {
+    let n1 = n % 10u64
+    let rung: Vec<Rung> = Vec.with_capacity(4u64)
+    for d in [1u64, 3u64, 7u64, 9u64] {
+        rung.push(Rung { width: 1u32, a: d, b: (n1 * inv10(d)) % 10u64 })
+    }
+    rung
+}
+
+test "ladder: finds the smallest factor pair" {
+    let a = found(91u64)
+    assert a.a == 7u64 && a.b == 13u64
+    assert a.width == 1u32
+    assert a.tested == 3u64
+
+    let b = found(143u64)
+    assert b.a == 11u64 && b.b == 13u64
+    assert b.width == 2u32
+    assert b.tested == 9u64
+
+    let c = found(899u64)
+    assert c.a == 29u64 && c.b == 31u64
+    assert c.width == 2u32
+    assert c.tested == 16u64
+}
+
+test "ladder: asymmetric digit widths and squares" {
+    let a = found(7091u64)
+    assert a.a == 7u64 && a.b == 1013u64
+    assert a.width == 1u32
+    assert a.tested == 3u64
+
+    let b = found(11099u64)
+    assert b.a == 11u64 && b.b == 1009u64
+    assert b.width == 2u32
+    assert b.tested == 9u64
+
+    let c = found(121u64)
+    assert c.a == 11u64 && c.b == 11u64
+    assert c.width == 2u32
+
+    let d = found(49u64)
+    assert d.a == 7u64 && d.b == 7u64
+    assert d.width == 1u32
+}
+
+test "ladder: even numbers and multiples of five leave the ladder at rung 1" {
+    let a = found(6u64)
+    assert a.a == 2u64 && a.b == 3u64
+    assert a.tested == 1u64
+
+    let b = found(15u64)
+    assert b.a == 3u64 && b.b == 5u64
+
+    let c = found(1000u64)
+    assert c.a == 2u64 && c.b == 500u64
+}
+
+test "ladder: primes return none" {
+    assert ladder(2u64)?.is_none()
+    assert ladder(3u64)?.is_none()
+    assert ladder(97u64)?.is_none()
+    assert ladder(101u64)?.is_none()
+    assert ladder(7919u64)?.is_none()
+}
+
+test "ladder: the partner digit is forced" {
+    let n: u64 = 899u64
+    let next: Vec<Rung> = Vec.new()
+    for x in 0u64..10u64 {
+        for node in rung1(n) {
+            next.push(child(n, node, x))
+        }
+    }
+    assert next.len() == 40u64
+    // A child's next digit of b is the only digit that keeps a * b == n (mod 100).
+    for node in next {
+        assert consistent(n, node)
+        let hits: u64 = 0u64
+        for y in 0u64..10u64 {
+            let b = (node.b / 10u64) * 10u64 + y
+            if (node.a * b) % 100u64 == n % 100u64 {
+                hits += 1u64
+            }
+        }
+        assert hits == 1u64
+    }
+}
+
+test "ladder: nothing is eliminated, so a rung holds every unit" {
+    assert rung_size(1u32) == 4u64
+    assert rung_size(2u32) == 40u64
+    assert rung_size(3u32) == 400u64
+
+    let n: u64 = 899u64
+    for node in rung1(n) {
+        assert consistent(n, node)
+        let kids = grow(n, node)
+        assert kids.len() == 10u64
+        let prev: u64 = 0u64
+        for kid in kids {
+            assert consistent(n, kid)
+            assert kid.a > prev
+            prev = kid.a
+        }
+    }
+}
+
+test "ladder: the walk costs ten times more per digit" {
+    // 91 is found on rung 1 after 3 nodes; 143 on rung 2 after 9; 899 on rung 2 after 16.
+    assert found(91u64).tested == 3u64
+    assert found(143u64).tested == 9u64
+    assert found(899u64).tested == 16u64
+    // Rung 2 alone holds 40 nodes, so a factor with two digits costs at most 4 + 40.
+    assert found(143u64).tested <= 4u64 + rung_size(2u32)
+    assert found(899u64).tested <= 4u64 + rung_size(2u32)
+}
