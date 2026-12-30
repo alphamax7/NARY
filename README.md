@@ -6,6 +6,7 @@ See [USAGE.md](USAGE.md) for build steps, the full API walkthrough and troublesh
 A Python package with the same API lives in [python/](python/README.md), including a
 `ladder_cut` variant that stops at half the digits and finishes with Coppersmith's method.
 Open [visualizer/index.html](visualizer/index.html) in a browser to draw the ladder for any `n`.
+The mathematics behind the code is proved in [proof/](proof/README.md).
 
 ## The method
 
