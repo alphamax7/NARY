@@ -159,6 +159,8 @@ def smooth_modulus(n, limit):
     lo = max(2, math.isqrt(math.isqrt(n)))
     best = None
     for r in _smooth_between(lo, 8 * lo):
+        if math.gcd(r, n) != 1:
+            continue  # r must be invertible mod n
         m = choose_m(n, limit // r + 1)
         if m > 8:
             continue

@@ -89,6 +89,14 @@ class CoppersmithTests(unittest.TestCase):
         self.assertEqual(ladder_cut(1009 * 1013, smooth=True).a, 1009)
         self.assertEqual(ladder_cut(143, smooth=True).a, 11)
 
+    def test_smooth_modulus_needs_coprime_r(self) -> None:
+        # n shares a factor with every smooth modulus, so the rung path must take over.
+        for n in (21, 75, 45, 99, 3 * 1013):
+            f = ladder_cut(n, smooth=True)
+            self.assertIsNotNone(f, n)
+            self.assertEqual(f.a * f.b, n)
+            self.assertEqual(f.a, ladder(n).a)
+
     def test_smooth_modulus_beats_the_rung(self) -> None:
         n = 10**24 + 7
         limit = math.isqrt(n)
