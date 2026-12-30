@@ -48,6 +48,10 @@ incremental and integer LLL, ≈ 1.7·10^4 after.
 14. **Benchmark `c_node` in Rust** — 53 ns per ladder node (`rustc -O`, 848-node walk
     repeated 20 000 times).
 15. **Literature note** — README "Related work": Pollard–Strassen, Hittmeir, Harvey.
+16. **Rust port of LLL and Coppersmith** — `src/lattice.rs`: `BigInt` (Knuth division),
+    integer `lll`, `coppersmith_lsb`, `choose_m`, `ladder_cut`; results match the Python
+    (`coppersmith_lsb(1009*1013, 9, 100, 11, 3) == Some(1009)`, `ladder_cut(1009*1013)`
+    tested 4, `10007*10009` tested 3). `coppersmith_lsb` 0.66 ms in Rust vs 0.9 ms Python.
 
 ## Remaining
 
@@ -55,8 +59,6 @@ incremental and integer LLL, ≈ 1.7·10^4 after.
   to "deterministic factoring" than ladder + Coppersmith.
 - **Big-integer backend** — everything is `u64`/`u128` (Rust) or Python ints; a limb
   backend would let the Rust crate take `N` above 64 bits.
-- **Rust port of LLL/Coppersmith** — the lattice code is Python only; with `c_node` at
-  53 ns in Rust (`-O`) and `c_LLL(m=3)` at 0.9 ms in Python, the ratio is 1.7·10^4.
 
 ## Checked and rejected
 

@@ -35,6 +35,10 @@ trial division over the same candidates in digit order.
 | `ladder_stream(n) -> Option<Factor>` | The same walk with O(1) memory: rung `k` is the ascending list of units mod `10^k` |
 | `ladder_wheel(n, wheel) -> Option<Factor>` | Same, testing only numbers coprime to `wheel` (10, 30, 210, 30030) |
 | `lehman(n) -> Option<Factor>` | Deterministic `O(n^(1/3))` factoring (Lehman) with a small-prime sieve; `width` is 0 |
+| `lattice::lll(&[Vec<BigInt>]) -> Vec<Vec<BigInt>>` | Integer LLL (Cohen's `d_i`/`lam` formulation), zero-dependency `BigInt` |
+| `lattice::coppersmith_lsb(n, p0, r, x_bound, m) -> Option<u64>` | LSB Coppersmith: a divisor `d == p0 (mod r)` with `(d - p0)/r < x_bound` |
+| `lattice::ladder_cut(n) -> Option<Factor>` | Rung `ceil(d/2)` streamed, one lattice per candidate, `ladder` fallback for `isqrt(n) <= 10 000` |
+| `lattice::choose_m(n, x_bound) -> usize` | The smallest lattice size `m` whose root bound covers `x_bound` |
 
 `ladder`, `ladder_stream` and `ladder_wheel` leave the ladder at rung 1 for even `n` and for multiples of 5, since those factors
 are not coprime to 10. Products inside a rung use `u128`, so any `u64` input is safe from

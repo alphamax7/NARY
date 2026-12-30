@@ -1,11 +1,16 @@
 //! The least-significant-digit ladder: a factor search that guesses the low digits of
 //! `a` and `b` from the unit digit up, one digit per rung.
 //!
+//! The `lattice` module adds LLL and the least-significant-bit Coppersmith step (a port of
+//! `python/nary/coppersmith.py`), with a small `BigInt` so the crate stays dependency-free.
+//!
 //! On rung `width` a node holds the low `width` digits of each factor, a residue pair
 //! `a * b == n (mod 10^width)`. Growing a node picks the next digit of `a`; the next digit
 //! of `b` is then forced, because `a` is a unit modulo `10^width`. Every child of every
 //! node survives the congruence, so the ladder eliminates nothing: rung `width` always
 //! holds `4 * 10^(width - 1)` nodes, the number of units modulo `10^width`.
+
+pub mod lattice;
 
 /// The digits a factor coprime to 10 can end in.
 const UNIT_DIGITS: [u64; 4] = [1, 3, 7, 9];
@@ -56,7 +61,7 @@ fn inv10(d: u64) -> u64 {
 }
 
 /// The floor of the square root of `n`.
-fn isqrt(n: u64) -> u64 {
+pub(crate) fn isqrt(n: u64) -> u64 {
     if n < 2 {
         return n;
     }

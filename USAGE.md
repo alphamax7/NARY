@@ -54,6 +54,25 @@ trial-divided first). `wheel` must be a multiple of 30 — 30, 210 or 30030 give
 0.267, 0.229 and 0.192 against 0.400 for the plain ladder; anything else falls back to
 `ladder_stream`.
 
+### `lattice::lll`, `lattice::coppersmith_lsb`, `lattice::ladder_cut`
+
+The lattice half of the crate, ported from `python/nary/coppersmith.py`:
+
+- `lattice::BigInt` — a small signed arbitrary-precision integer (add, sub, mul, Knuth
+  division, gcd, pow); the crate stays zero-dependency.
+- `lattice::lll(&[Vec<BigInt>]) -> Vec<Vec<BigInt>>` — integer LLL (Cohen's `d_i`/`lam`),
+  exact, O(n) swap update.
+- `lattice::coppersmith_lsb(n, p0, r, x_bound, m) -> Option<u64>` — the Howgrave-Graham
+  lattice of `proof/04`, reduced, root read from the gcd of the two shortest rows.
+- `lattice::ladder_cut(n) -> Option<Factor>` — streams the units mod `10^k` at rung
+  `ceil(d/2)`, one lattice per candidate; falls back to `ladder` for `isqrt(n) <= 10 000`.
+
+```rust
+let f = nary::lattice::ladder_cut(1009 * 1013).unwrap();
+assert_eq!((f.a, f.b, f.width, f.tested), (1009, 1013, 2, 4));
+assert_eq!(nary::lattice::coppersmith_lsb(1009 * 1013, 9, 100, 11, 3), Some(1009));
+```
+
 ### `lehman(n: u64) -> Option<Factor>`
 
 Deterministic `O(n^(1/3) log n)` factoring: trial division to `floor(cbrt(n))`, then
