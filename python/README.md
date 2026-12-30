@@ -27,6 +27,7 @@ Command line:
 ```sh
 python -m nary 899            # 29 * 31 (rung 2, 16 nodes tested)
 python -m nary 97             # 97 is prime
+python -m nary --progress 899  # same, with a tqdm bar per rung when tqdm is installed
 ```
 
 After `pip install .`, the same command is `nary 899`.
@@ -41,7 +42,7 @@ After `pip install .`, the same command is `nary 899`.
 | `consistent(n, node) -> bool` | `a * b == n (mod 10**width)`; true for every grown node |
 | `child(n, node, x) -> Rung` | The child whose next digit of `a` is `x`, with `b`'s digit forced |
 | `grow(n, node) -> list[Rung]` | The ten children of a node, ascending in `a` |
-| `ladder(n) -> Factor \| None` | Smallest factor pair of `n`, or `None` when `n` is prime |
+| `ladder(n, progress=False) -> Factor \| None` | Smallest factor pair of `n`, or `None` when `n` is prime; `progress=True` shows a tqdm bar per rung |
 | `isqrt(n) -> int` | Floor of the square root of `n` |
 
 `Rung` and `Factor` are frozen dataclasses, so they compare by value and can be used in sets
@@ -78,7 +79,7 @@ candidates) and runs one LLL reduction per candidate.
 
 | Item | What it does |
 |---|---|
-| `ladder_cut(n, margin=0, m=None, smooth=False)` | Ladder to rung `ceil(d/2)` (`d` = digits of `isqrt(n)`), then Coppersmith per candidate; `smooth=True` uses a smooth modulus `r` instead of `10**k` |
+| `ladder_cut(n, margin=0, m=None, smooth=False, progress=False)` | Ladder to rung `ceil(d/2)` (`d` = digits of `isqrt(n)`), then Coppersmith per candidate; `smooth=True` uses a smooth modulus `r` instead of `10**k`; `progress=True` shows a tqdm bar over the candidates |
 | `coppersmith_lsb(n, p0, r, x_bound, m=None)` | Divisor `d` of `n` with `d == p0 (mod r)` and `(d - p0)/r < x_bound` |
 | `lll(basis)` | Exact LLL reduction of an integer row basis (pure Python, `Fraction`) |
 | `choose_m(n, x_bound)` | Smallest lattice size `m` whose root bound covers `x_bound` |
@@ -129,13 +130,28 @@ at every size; the ladder's niche is a deterministic guarantee (`m = 2` gives a 
 `O(n**(1/3))` walk, the same class as Lehman's algorithm) and the proofs. A wheel to `10**6`
 settles ~96% of random inputs before rho runs (`e**-gamma / ln 10**6 = 0.041`).
 
+## Progress bar
+
+`nary` has no hard dependency on tqdm. Pass `progress=True` to `ladder` or `ladder_cut`, or
+`--progress` on the CLI, and the bar appears when tqdm is importable and stderr is a tty:
+
+```python
+nary.ladder(899, progress=True)                 # one bar per rung, total = len(rung)
+nary.ladder_cut(1009 * 1013, progress=True)     # one bar over the candidates
+```
+
+`nary/_progress.py` loads tqdm lazily (`None` when missing), passes `total=` so the bar shows
+a percentage, uses `leave=False` and `mininterval=0.2` (one bar per rung, not one redraw per
+node), and stays off when `NO_PROGRESS` is set or stderr is not a tty. Without tqdm the
+flag is a no-op and the iterable is returned unchanged.
+
 ## Test
 
 ```sh
 python -m unittest discover -s tests -t .
 ```
 
-25 tests: the ladder (brute-force cross-check for every `n` from 4 to 5000), the Coppersmith
+30 tests: the ladder (brute-force cross-check for every `n` from 4 to 5000), the Coppersmith
 step, LLL, and the wheel / rho pipeline.
 
 ## Limitations

@@ -94,6 +94,14 @@ class LadderTests(unittest.TestCase):
         node = Rung(width=9, a=999_999_999, b=290_448_385)
         self.assertTrue(consistent(2**64 - 1, node))
 
+    def test_progress_is_a_passthrough_without_tqdm(self) -> None:
+        from nary._progress import bar
+
+        self.assertEqual(list(bar([1, 2, 3], "x", 3)), [1, 2, 3])
+        self.assertEqual(list(bar([1, 2, 3], "x", 3, on=False)), [1, 2, 3])
+        self.assertEqual(ladder(899, progress=True), ladder(899))
+        self.assertEqual(ladder(143, progress=True), ladder(143))
+
     def test_bad_arguments(self) -> None:
         with self.assertRaises(ValueError):
             child(899, Rung(width=1, a=7, b=7), 10)

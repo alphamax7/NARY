@@ -233,19 +233,20 @@ def _rung1(n):
     return [Rung(width=1, a=d, b=(n1 * inv10[d]) % 10) for d in (1, 3, 7, 9)]
 
 
-def ladder_cut(n, margin=0, m=None, smooth=False):
+def ladder_cut(n, margin=0, m=None, smooth=False, progress=False):
     """Factor ``n`` with Coppersmith, using the rung cut by default.
 
     ``smooth=True`` picks a smooth modulus ``r`` in place of ``10**k`` (fewer candidates,
     ``phi(r)``), and falls back to the rung path when the lattice misses.
+    ``progress=True`` shows a tqdm bar over the candidates when tqdm is installed.
     """
-    f = _ladder_cut(n, margin, m, smooth)
+    f = _ladder_cut(n, margin, m, smooth, progress)
     if f is None and smooth:
-        f = _ladder_cut(n, margin, m, False)
+        f = _ladder_cut(n, margin, m, False, progress)
     return f
 
 
-def _ladder_cut(n, margin=0, m=None, smooth=False):
+def _ladder_cut(n, margin=0, m=None, smooth=False, progress=False):
     """Factor ``n`` by walking the ladder to rung ``ceil(d/2) + margin`` and finishing with
     Coppersmith.
 
@@ -292,6 +293,10 @@ def _ladder_cut(n, margin=0, m=None, smooth=False):
     # but not caught above, e.g. 15 = 3 * 5), only the plain division test can hit.
     invertible = math.gcd(r, n) == 1
     tested = 0
+    if progress:
+        from ._progress import bar
+
+        cands = bar(cands, f"candidates mod {r} ({len(cands)})", len(cands))
     for a in cands:
         tested += 1
         if a > 1 and a <= limit and n % a == 0:

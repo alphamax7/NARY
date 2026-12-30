@@ -12,6 +12,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from ._progress import bar
+
 __all__ = [
     "Factor",
     "Rung",
@@ -153,7 +155,7 @@ def _rung1(n: int) -> list[Rung]:
     return [Rung(width=1, a=d, b=(n1 * _inv10(d)) % 10) for d in UNIT_DIGITS]
 
 
-def ladder(n: int) -> Factor | None:
+def ladder(n: int, progress: bool = False) -> Factor | None:
     """Factor ``n`` by walking the digit ladder: start from the four unit digits and grow
     one digit at a time until a node divides ``n``.
 
@@ -163,6 +165,9 @@ def ladder(n: int) -> Factor | None:
 
     The walk visits every unit modulo ``10**width``, so it examines about
     ``4 * 10**(d - 1)`` nodes for a factor of ``d`` digits.
+
+    ``progress=True`` shows a tqdm bar per rung when tqdm is installed; without tqdm the
+    flag does nothing.
     """
     if n < 4:
         return None
@@ -178,7 +183,8 @@ def ladder(n: int) -> Factor | None:
     width = 1
     tested = 0
     while True:
-        for node in rung:
+        nodes = bar(rung, f"rung {width} ({len(rung)} nodes)", len(rung)) if progress else rung
+        for node in nodes:
             tested += 1
             if node.a > 1 and node.a <= limit and n % node.a == 0:
                 return Factor(a=node.a, b=n // node.a, width=width, tested=tested)

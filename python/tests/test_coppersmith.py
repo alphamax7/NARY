@@ -82,6 +82,10 @@ class CoppersmithTests(unittest.TestCase):
             ref = ladder(n)
             self.assertEqual((cut.a, cut.b), (ref.a, ref.b), n)
 
+    def test_progress_flag_keeps_the_answer(self) -> None:
+        self.assertEqual(ladder_cut(1009 * 1013, m=3, progress=True).a, 1009)
+        self.assertEqual(ladder_cut(143, progress=True).a, 11)
+
     def test_prime_returns_none(self) -> None:
         self.assertIsNone(ladder_cut(101, m=3))
 

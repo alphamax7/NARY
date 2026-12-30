@@ -9,8 +9,11 @@ from . import ladder
 
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
+    progress = "--progress" in args
+    if progress:
+        args.remove("--progress")
     if len(args) != 1:
-        print("usage: nary N", file=sys.stderr)
+        print("usage: nary [--progress] N", file=sys.stderr)
         return 2
     try:
         n = int(args[0])
@@ -23,7 +26,7 @@ def main(argv: list[str] | None = None) -> int:
     if n < 4:
         print(f"{n} has no factor pair (n < 4)")
         return 0
-    found = ladder(n)
+    found = ladder(n, progress=progress)
     if found is None:
         print(f"{n} is prime")
         return 0
