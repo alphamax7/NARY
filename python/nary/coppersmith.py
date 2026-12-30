@@ -29,64 +29,66 @@ def _dot(u, v):
     return sum(a * b for a, b in zip(u, v))
 
 
-def lll(basis, delta=Fraction(3, 4)):
-    """LLL-reduce an integer row basis (classical algorithm, exact arithmetic).
+def _round_div(a, b):
+    """Nearest integer to ``a / b`` (``b > 0``), ties away from zero."""
+    if a >= 0:
+        return (2 * a + b) // (2 * b)
+    return -((2 * -a + b) // (2 * b))
 
-    Returns the reduced rows as new integer lists.  The Gram-Schmidt data is updated
-    incrementally: a size reduction touches one row of ``mu``, and a swap is O(n) — the
-    textbook exchange formulas — instead of recomputing Gram-Schmidt for every row.
+
+def lll(basis, delta=Fraction(3, 4)):
+    """LLL-reduce an integer row basis (classical algorithm, exact integer arithmetic).
+
+    Cohen's integral formulation: the Gram-Schmidt data is kept as the integers
+    ``d[i] = det Gram(b[0..i-1])`` (with ``d[0] = 1``) and
+    ``lam[i][j] = d[j+1] * mu[i][j]``, so no fractions are formed.  A size reduction
+    touches one row of ``lam``; a swap is O(n) (the exchange formulas).  Returns the
+    reduced rows as new integer lists.
     """
     b = [list(map(int, row)) for row in basis]
     n = len(b)
-    width = len(b[0])
+    if n == 0:
+        return b
+    num, den = delta.numerator, delta.denominator
 
-    # B[i] = ||b*_i||^2, mu[i][j] = <b_i, b*_j> / B[j], mu[i][i] = 1.
-    B = [Fraction(0)] * n
-    mu = [[Fraction(0)] * n for _ in range(n)]
-    bs = [[Fraction(0)] * width for _ in range(n)]
-
-    def gram_schmidt(i):
-        v = [Fraction(x) for x in b[i]]
-        for j in range(i):
-            den = _dot(bs[j], bs[j])
-            if den == 0:
-                raise ValueError("lll: basis rows must be linearly independent")
-            mu[i][j] = _dot(b[i], bs[j]) / den
-            v = [v[t] - mu[i][j] * bs[j][t] for t in range(width)]
-        mu[i][i] = Fraction(1)
-        bs[i] = v
-        B[i] = _dot(v, v)
-        if B[i] == 0:
-            raise ValueError("lll: basis rows must be linearly independent")
-
+    d = [0] * (n + 1)
+    d[0] = 1
+    lam = [[0] * n for _ in range(n)]
     for i in range(n):
-        gram_schmidt(i)
+        for j in range(i + 1):
+            u = _dot(b[i], b[j])
+            for kk in range(j):
+                u = (d[kk + 1] * u - lam[i][kk] * lam[j][kk]) // d[kk]
+            if j < i:
+                lam[i][j] = u
+            else:
+                d[i + 1] = u
+        if d[i + 1] == 0:
+            raise ValueError("lll: basis rows must be linearly independent")
 
     k = 1
     while k < n:
         for j in range(k - 1, -1, -1):
-            if abs(mu[k][j]) > Fraction(1, 2):
-                q = round(mu[k][j])
-                b[k] = [b[k][t] - q * b[j][t] for t in range(width)]
-                for t in range(j + 1):
-                    mu[k][t] -= q * mu[j][t]
-        if B[k] >= (delta - mu[k][k - 1] ** 2) * B[k - 1]:
+            if 2 * abs(lam[k][j]) > d[j + 1]:
+                q = _round_div(lam[k][j], d[j + 1])
+                b[k] = [b[k][t] - q * b[j][t] for t in range(len(b[k]))]
+                lam[k][j] -= q * d[j + 1]
+                for i in range(j):
+                    lam[k][i] -= q * lam[j][i]
+        if den * d[k + 1] * d[k - 1] >= num * d[k] ** 2 - den * lam[k][k - 1] ** 2:
             k += 1
             continue
-        # Exchange b[k-1] and b[k]: update mu and B in O(n).
-        u = mu[k][k - 1]
-        Bk, Bkm1 = B[k], B[k - 1]
+        # Exchange b[k-1] and b[k]: O(n) update of lam and d.
         b[k], b[k - 1] = b[k - 1], b[k]
         for j in range(k - 1):
-            mu[k][j], mu[k - 1][j] = mu[k - 1][j], mu[k][j]
-        newB = Bk + u * u * Bkm1
-        mu[k][k - 1] = u * Bkm1 / newB
-        B[k - 1] = newB
-        B[k] = Bk * Bkm1 / newB
+            lam[k][j], lam[k - 1][j] = lam[k - 1][j], lam[k][j]
+        lamv = lam[k][k - 1]
+        B = (d[k + 1] * d[k - 1] + lamv * lamv) // d[k]
         for i in range(k + 1, n):
-            t = mu[i][k]
-            mu[i][k] = mu[i][k - 1] - u * t
-            mu[i][k - 1] = t + mu[k][k - 1] * mu[i][k]
+            t = lam[i][k]
+            lam[i][k] = (d[k + 1] * lam[i][k - 1] - lamv * t) // d[k]
+            lam[i][k - 1] = (B * t + lamv * lam[i][k]) // d[k + 1]
+        d[k] = B
         k = max(k - 1, 1)
     return b
 
@@ -243,14 +245,6 @@ def _coppersmith_lsb(n, p0, r, x_bound, m):
 # ---------------------------------------------------------------------- ladder
 
 
-def _rung1(n):
-    from . import Rung
-
-    inv10 = {1: 1, 3: 7, 7: 3, 9: 9}
-    n1 = n % 10
-    return [Rung(width=1, a=d, b=(n1 * inv10[d]) % 10) for d in (1, 3, 7, 9)]
-
-
 def ladder_cut(n, margin=0, m=None, smooth=False, progress=False):
     """Factor ``n`` with Coppersmith, using the rung cut by default.
 
@@ -276,7 +270,7 @@ def _ladder_cut(n, margin=0, m=None, smooth=False, progress=False):
     If every candidate misses, retry with a larger ``m`` (the lattice size is the one knob
     that trades root bound against cost).
     """
-    from . import Factor, _next_rung, isqrt
+    from . import Factor, isqrt
 
     if n < 4:
         return None
@@ -291,18 +285,18 @@ def _ladder_cut(n, margin=0, m=None, smooth=False, progress=False):
     limit = isqrt(n)
     r, ms = smooth_modulus(n, limit) if smooth else (None, None)
     if r is not None:
-        cands = [a for a in range(1, r) if math.gcd(a, r) == 1]
+        total = _phi_smooth(r)
         width = 0
+        cands = (a for a in range(1, r) if math.gcd(a, r) == 1)
     else:
+        # Rung k is the ascending list of units mod 10^k (proof/01 Corollary 1.12), so the
+        # candidates are generated on the fly instead of materialising 4*10^(k-1) Rung nodes.
         digits = len(str(limit))
         k = (digits + 1) // 2 + margin
-        rung = _rung1(n)
-        width = 1
-        while width < k:
-            rung = _next_rung(n, rung)
-            width += 1
         r = 10 ** k
-        cands = [node.a for node in rung]
+        total = 4 * 10 ** (k - 1)
+        width = k
+        cands = (a for a in range(1, r) if a % 2 != 0 and a % 5 != 0)
 
     x_bound = limit // r + 1
     if m is None:
@@ -314,7 +308,7 @@ def _ladder_cut(n, margin=0, m=None, smooth=False, progress=False):
     if progress:
         from ._progress import bar
 
-        cands = bar(cands, f"candidates mod {r} ({len(cands)})", len(cands))
+        cands = bar(cands, f"candidates mod {r} ({total})", total)
     for a in cands:
         tested += 1
         if a > 1 and a <= limit and n % a == 0:

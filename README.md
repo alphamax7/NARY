@@ -62,3 +62,9 @@ cargo test
   the digit ladder, not a fast factoring algorithm. Use Pollard rho, the quadratic sieve or
   GNFS for real inputs.
 - Inputs are `u64`; wider numbers need a big-integer type for the rung arithmetic.
+
+## Related work
+
+The deterministic factoring exponents moved past the ladder's `O(n^(1/3))` long ago:
+Pollard–Strassen `n^(1/4+o(1))`, Hittmeir `n^(2/9+o(1))`, Harvey `O(n^(1/5) log^(16/5) n)`.
+For practical use: Pollard rho, SQUFOF, ECM, the quadratic sieve.

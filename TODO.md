@@ -9,8 +9,9 @@ T(m) \;=\; \bigl(c_{\text{LLL}}(m) + c_{\text{node}}\bigr)\cdot 4\cdot 10^{k(m)-
 \qquad D = \log_{10} N .
 $$
 
-Measured in this repo (Python): `c_node ≈ 1 µs`, `c_LLL(m=3) ≈ 0.05 s` (before the
-incremental LLL), so `c_LLL / c_node ≈ 5·10^4`.
+Measured in this repo: `c_node ≈ 1 µs` (Python) and 53 ns (Rust, `-O`); `c_LLL(m=3) ≈ 0.9 ms`
+(Python, integer LLL).  With the Python numbers `c_LLL / c_node ≈ 5·10^4` before the
+incremental and integer LLL, ≈ 1.7·10^4 after.
 
 ## Done
 
@@ -39,22 +40,23 @@ incremental LLL), so `c_LLL / c_node ≈ 5·10^4`.
     Corollary 1.12 (streaming) added.
 11. **Progress bar** — optional tqdm bar: `ladder(progress=True)`, `ladder_cut(progress=True)`,
     `python -m nary --progress N`.
+12. **Stream the candidate list in `ladder_cut`** — the rung path now generates
+    `a in range(1, r)` with `a % 2 and a % 5` instead of materialising `4·10^(k-1)` `Rung`
+    nodes (77 MB peak at `k = 6` → ~0.001 MB).
+13. **Integer-only LLL** — Cohen's `d_i`/`λ` formulation, no `Fraction`: Coppersmith
+    `m=3` 0.005 s → 0.0009 s, `m=5` 0.035 s → 0.0066 s.
+14. **Benchmark `c_node` in Rust** — 53 ns per ladder node (`rustc -O`, 848-node walk
+    repeated 20 000 times).
+15. **Literature note** — README "Related work": Pollard–Strassen, Hittmeir, Harvey.
 
 ## Remaining
 
-- **Stream the candidate list in `ladder_cut`** — the rung path builds `4·10^(k-1)` `Rung`
-  objects and then `cands = [node.a for node in rung]` (measured 77 MB peak at `k = 6`);
-  enumerate `a` in `range(1, r)` with `gcd(a, 10) == 1` instead, and make the smooth path a
-  generator. The lattice is small (dim `2m`, entries of `m·log N` bits) — the candidate list
-  is the memory.
-- **Integer-only LLL** — replace `Fraction` with Cohen's integer `d_i`/`λ` formulation.
 - **Pollard–Strassen** — the deterministic `N^(1/4+o(1))` method that is the better answer
   to "deterministic factoring" than ladder + Coppersmith.
 - **Big-integer backend** — everything is `u64`/`u128` (Rust) or Python ints; a limb
   backend would let the Rust crate take `N` above 64 bits.
-- **Benchmark `c_node` and `c_LLL` in Rust** — the `5·10^4` ratio is a Python number.
-- **Literature note** — Hittmeir `N^(2/9+o(1))`, Harvey `O(N^(1/5) log^(16/5) N)`: the
-  deterministic exponent has moved past 1/4; nary's `1/3` is not competitive.
+- **Rust port of LLL/Coppersmith** — the lattice code is Python only; with `c_node` at
+  53 ns in Rust (`-O`) and `c_LLL(m=3)` at 0.9 ms in Python, the ratio is 1.7·10^4.
 
 ## Checked and rejected
 

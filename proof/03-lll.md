@@ -97,28 +97,22 @@ length of the shortest nonzero lattice vector. The same constant bounds `‖b_i�
 
 ## 3.3 What the implementation does
 
-- The Gram–Schmidt vectors and `μ_{i,j}` are kept as `Fraction`, so every test is exact; the
-  entries of the basis stay integers (`b_k ← b_k − q·b_j` with `q = round(μ_{k,j})`).
-- After a swap the Gram–Schmidt data is updated in `O(n)`, not recomputed.  With
-  `u = μ_{k,k−1}` and `B = B_k + u²·B_{k−1}` (where `B_i = ‖b*_i‖²`):
+- The Gram–Schmidt data is kept as integers (Cohen's formulation): `d_i = det Gram(b_0..b_{i−1})`
+  with `d_0 = 1`, and `λ_{i,j} = d_{j+1}·μ_{i,j}`.  The Lovász test becomes
+  `d_{k+1}·d_{k−1} ≥ δ·d_k² − λ_{k,k−1}²`, and the basis stays integer
+  (`b_k ← b_k − q·b_j` with `q = round(λ_{k,j}/d_{j+1})`), so no fractions are formed.
+- After a swap the data is updated in `O(n)`, not recomputed.  With `λ = λ_{k,k−1}` and
+  `B = (d_{k+1}·d_{k−1} + λ²)/d_k`:
 
   $$
-  \mu_{k,k-1} \leftarrow \frac{u\,B_{k-1}}{B},\qquad
-  B_{k-1} \leftarrow B,\qquad
-  B_k \leftarrow \frac{B_{k-1}^{\text{old}}\,B_k^{\text{old}}}{B},
+  d_k \leftarrow B,\qquad
+  \lambda_{i,k} \leftarrow \frac{d_{k+1}\,\lambda_{i,k-1} - \lambda\,\lambda_{i,k}}{d_k},
+  \qquad
+  \lambda_{i,k-1} \leftarrow \frac{B\,\lambda_{i,k} + \lambda\,\lambda_{i,k}}{d_{k+1}},
   $$
 
-  the entries `μ_{k,j}, μ_{k−1,j}` are exchanged for `j < k−1`, and for every `i > k`
-
-  $$
-  t \leftarrow \mu_{i,k},\qquad
-  \mu_{i,k} \leftarrow \mu_{i,k-1} - u\,t,\qquad
-  \mu_{i,k-1} \leftarrow t + \mu_{k,k-1}\,\mu_{i,k}.
-  $$
-
-  These are the textbook exchange formulas; the `B` and `μ` they produce are the
-  Gram–Schmidt data of the swapped basis (verified by the `_reduced` test on random bases).
-- `μ_{i,i}` is set to `1`, so the size-reduction update `μ_{k,t} ← μ_{k,t} − q·μ_{j,t}`
-  handles `t = j` correctly.
-- A basis with linearly dependent rows has `B_i = 0` for some `i`; the code raises
+  the entries `λ_{k,j}, λ_{k−1,j}` are exchanged for `j < k−1`, and `λ_{k,k−1}` is unchanged.
+  These are the textbook exchange formulas (Cohen, Algorithm 2.6.7); the resulting basis is
+  the same one the `Fraction` version produced (checked on 200 random bases).
+- A basis with linearly dependent rows has `d_i = 0` for some `i`; the code raises
   `ValueError` instead of dividing.
