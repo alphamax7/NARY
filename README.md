@@ -1,6 +1,6 @@
-# factor
+# nary
 
-The least-significant-digit ladder for factoring `n = a * b` in pure Blood: `caps: []`, no FFI, no `unsafe`.
+The least-significant-digit ladder for factoring `n = a * b`, in Rust. No dependencies.
 
 ## The method
 
@@ -23,18 +23,26 @@ trial division over the same candidates in digit order.
 | `consistent(n, node) -> bool` | `a * b == n (mod 10^width)`; true for every grown node |
 | `child(n, node, x) -> Rung` | The child whose next digit of `a` is `x`, with `b`'s digit forced |
 | `grow(n, node) -> Vec<Rung>` | The ten children of a node, ascending in `a` |
-| `ladder(n) -> Option<Factor> fails { std.Overflow }` | Smallest factor pair of `n`, or `.None` when `n` is prime |
+| `ladder(n) -> Option<Factor>` | Smallest factor pair of `n`, or `None` when `n` is prime |
 
 `ladder` leaves the ladder at rung 1 for even `n` and for multiples of 5, since those factors
-are not coprime to 10. It fails `std.Overflow` for `n >= 10^18`, where the rung arithmetic
-leaves `u64`.
+are not coprime to 10. Products inside a rung use `u128`, so any `u64` input is safe from
+overflow.
 
 ## Example
 
-```blood
-let f = factor.ladder(899u64)?          // .Some(Factor { a: 29, b: 31, width: 2, tested: 16 })
-let r = factor.rung_size(3u32)          // 400
-let kid = factor.child(899u64, factor.Rung { width: 1u32, a: 7u64, b: 3u64 }, 1u64)
+```rust
+let f = nary::ladder(899).unwrap();
+assert_eq!((f.a, f.b, f.width, f.tested), (29, 31, 2, 16));
+
+let r = nary::rung_size(3);                  // 400
+let kid = nary::child(899, nary::Rung { width: 1, a: 7, b: 3 }, 1);
+```
+
+## Test
+
+```sh
+cargo test
 ```
 
 ## Limitations
@@ -42,5 +50,4 @@ let kid = factor.child(899u64, factor.Rung { width: 1u32, a: 7u64, b: 3u64 }, 1u
 - The cost is exponential in the digit count of the smaller factor: it is a demonstration of
   the digit ladder, not a fast factoring algorithm. Use Pollard rho, the quadratic sieve or
   GNFS for real inputs.
-- `n` must be below `10^18`; wider inputs need `pkg/uint`'s `U128`/`U256` for the rung
-  arithmetic.
+- Inputs are `u64`; wider numbers need a big-integer type for the rung arithmetic.

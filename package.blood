@@ -1,8 +1,0 @@
-/// `factor`: the least-significant-digit ladder for factoring `n = a * b`. Grows the low
-/// digits of both factors one digit at a time, the digit of `b` forced by the digit of `a`.
-/// Pure Blood: no capabilities, no FFI, zero `unsafe`.
-Package {
-    name: "factor"
-    src: "."
-    caps: []
-}

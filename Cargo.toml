@@ -1,0 +1,10 @@
+[package]
+name = "nary"
+version = "0.1.0"
+edition = "2021"
+description = "Least-significant-digit ladder for factoring n = a * b"
+license = "MIT"
+
+[lib]
+name = "nary"
+path = "src/lib.rs"
