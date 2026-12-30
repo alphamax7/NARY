@@ -121,3 +121,22 @@ $$
 So the ladder is trial division up to a constant: `Θ(a*) = Θ(√n)` when `a*` is of the size of `√n`.
 
 **Corollary 1.11 (why the cut at `⌈d/2⌉` matters).** Rung `k` alone holds `4·10^{k−1}` nodes. With `k = ⌈d/2⌉` that is `Θ(10^{d/2}) = Θ(n^{1/4})` candidates instead of `Θ(10^d) = Θ(n^{1/2})` — the square root of the work, at the price of one lattice reduction per candidate (see [05](05-coppersmith-lsb.md)).
+
+## 1.6 Streaming the rungs
+
+**Corollary 1.12 (`ladder_stream`).** Rung `k` lists the units modulo `10^k` in ascending
+order, so the walk can be enumerated in place with `O(1)` memory, testing exactly the same
+numbers in the same order as `ladder` — hence the same `tested` count.
+
+*Proof.* Rung 1 is `1, 3, 7, 9 = U_1` in ascending order. If rung `k` lists `U_k` ascending,
+then rung `k+1` — generated with the digit `x` in the outer loop and the node in the inner
+loop — is the concatenation of the blocks `x·10^k + U_k` for `x = 0..9`; each block is
+ascending, and block `x` lies entirely below block `x+1`. By Lemma 1.4 the result is all of
+`U_{k+1}`. So the enumeration `for a in 1..10^k with gcd(a,10) = 1` visits the same sequence. ∎
+
+## 1.7 Wheels and Lehman
+
+`ladder_wheel` replaces "units modulo 10" by "numbers coprime to a wheel `W`", and `lehman`
+is a different algorithm entirely; both are proved in [06-lehman.md](06-lehman.md)
+(density `φ(W)/W`, the wheel's own primes being trial-divided first, and the Lehman window
+`n^(1/6)/(4√k)`).

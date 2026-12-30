@@ -35,6 +35,9 @@ Measured in this repo (Python): `c_node ≈ 1 µs`, `c_LLL(m=3) ≈ 0.05 s`, so
 
 ## Remaining
 
+- **Tighten the Lehman window to `n^(1/6)/(4√k)`** — proved in `proof/06-lehman.md` §6.1;
+  the Rust `lehman` still uses the wider `n^(1/4)` window (correct, ~15× more candidates at 60-bit n).
+
 - **Incremental LLL update** — `lll()` recomputes Gram–Schmidt for all rows `i >= k-1` after
   each swap; the textbook update is O(n) per swap.
 - **Pollard–Strassen** — the deterministic `N^(1/4+o(1))` method that is the better answer
