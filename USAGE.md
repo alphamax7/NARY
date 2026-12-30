@@ -1,0 +1,114 @@
+# nary — usage
+
+`nary` is a small, dependency-free Rust crate: the least-significant-digit ladder for
+factoring `n = a * b`.
+
+## Requirements
+
+- Rust 1.58 or newer, edition 2021.
+- No external crates, no build script, no features.
+
+## Build and test
+
+```sh
+cargo build
+cargo test
+```
+
+There is no binary target; use the library from a program or from `cargo test`.
+
+## Quick start
+
+```rust
+fn main() {
+    match nary::ladder(899) {
+        Some(f) => println!("{} * {} (rung {}, {} nodes tested)", f.a, f.b, f.width, f.tested),
+        None => println!("prime"),
+    }
+}
+```
+
+`ladder(899)` prints `29 * 31 (rung 2, 16 nodes tested)`.
+
+## API
+
+### `ladder(n: u64) -> Option<Factor>`
+
+Walks the rungs from the unit digits and returns the smallest factor pair of `n`, or `None`
+when `n` is prime. Even `n` and multiples of 5 return at rung 1 with `tested == 1`, because
+those factors are not coprime to 10. Any `u64` input is safe: products inside a rung use
+`u128`.
+
+Cost: about `4 * 10^(d - 1)` nodes for a factor of `d` digits, so `ladder` is practical only
+for inputs up to roughly 12 digits.
+
+### `Factor`
+
+```rust
+pub struct Factor {
+    pub a: u64,      // smaller factor
+    pub b: u64,      // larger factor
+    pub width: u32,  // rung it was found on = digits of a
+    pub tested: u64, // rung nodes examined, including rejected ones
+}
+```
+
+### `Rung`
+
+```rust
+pub struct Rung {
+    pub width: u32, // low digits held
+    pub a: u64,     // low digits of the first factor
+    pub b: u64,     // low digits of the second factor, forced by a
+}
+```
+
+`a` and `b` are residues modulo `10^width` with `a * b == n (mod 10^width)`.
+
+### Building the ladder yourself
+
+| Function | Returns |
+|---|---|
+| `rung_size(width)` | `4 * 10^(width - 1)`: how many nodes the rung holds |
+| `consistent(n, node)` | `a * b == n (mod 10^width)`; true for every grown node |
+| `child(n, node, x)` | the child whose next digit of `a` is `x`, with `b`'s digit forced |
+| `grow(n, node)` | the ten children of a node, ascending in `a` |
+
+```rust
+let n = 899;
+let rung1 = [
+    nary::Rung { width: 1, a: 1, b: 9 },
+    nary::Rung { width: 1, a: 3, b: 3 },
+    nary::Rung { width: 1, a: 7, b: 7 },
+    nary::Rung { width: 1, a: 9, b: 1 },
+];
+let rung2: Vec<nary::Rung> = (0..10)
+    .flat_map(|x| rung1.iter().map(move |node| nary::child(n, *node, x)))
+    .collect();
+assert_eq!(rung2.len(), 40);
+assert!(rung2.iter().all(|node| nary::consistent(n, *node)));
+```
+
+The four rung-1 nodes are the four unit digits with `b = n * a^-1 (mod 10)`; `ladder` builds
+them for you.
+
+## What to expect
+
+- Rung `k` holds `4 * 10^(k - 1)` nodes and every one of them passes the congruence test, so
+  the ladder eliminates nothing: the work is trial division over the same candidates.
+- The forced-digit rule is the useful part: given the next digit of `a`, the next digit of `b`
+  is unique, so `child` never branches over `b`.
+- `ladder(91)` → `7 * 13` at rung 1 after 3 nodes; `ladder(143)` → `11 * 13` at rung 2 after 9;
+  `ladder(899)` → `29 * 31` at rung 2 after 16; `ladder(7091)` → `7 * 1013` at rung 1 after 3.
+
+## Limitations
+
+- Exponential cost in the digit count of the smaller factor: use Pollard rho, the quadratic
+  sieve or GNFS for real inputs.
+- `u64` inputs only; wider numbers need a big-integer type for the rung arithmetic.
+
+## Troubleshooting
+
+- `ladder` returns `None` for 0, 1, 2 and 3 (`n < 4`), and for every prime.
+- A `None` from a composite means `n` was not factored because the walk stopped when
+  `10^width > isqrt(n)`; that cannot happen for a composite, so treat `None` as prime.

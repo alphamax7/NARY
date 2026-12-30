@@ -2,6 +2,8 @@
 
 The least-significant-digit ladder for factoring `n = a * b`, in Rust. No dependencies.
 
+See [USAGE.md](USAGE.md) for build steps, the full API walkthrough and troubleshooting.
+
 ## The method
 
 Guess the low digits of both factors from the unit digit up. On rung `width` a node is a pair
