@@ -93,27 +93,41 @@ pub fn consistent(n: u64, node: Rung) -> bool {
 /// `a` grows to `a + x * 10^width`, and the next digit `y` of `b` is the unique digit with
 /// `a * b == n (mod 10^(width + 1))`: `y = (t - x * b) * a^-1 (mod 10)`, where
 /// `t = (n - a * b) / 10^width (mod 10)`.
-pub fn child(n: u64, node: Rung, x: u64) -> Rung {
+/// The data every child of a node shares: `(10^width, t, a^-1 mod 10, b mod 10)`.
+///
+/// `t = (n - a*b) / 10^width (mod 10)` costs one product of two `width`-digit numbers
+/// and does not depend on the child digit, so it is computed once per node.
+struct Prep {
+    p: u128,
+    t: u128,
+    inv: u64,
+    b0: u64,
+}
+
+fn prep(n: u64, node: Rung) -> Prep {
     let p = pow10(node.width) as u128;
     let m = p * 10;
     let t = ((n as u128 % m + m - (node.a as u128 * node.b as u128) % m) % m) / p;
-    let y = (((t + 10 - (x as u128 * (node.b % 10) as u128) % 10) % 10)
-        * inv10(node.a % 10) as u128)
-        % 10;
+    Prep { p, t, inv: inv10(node.a % 10), b0: node.b % 10 }
+}
+
+fn child_from(node: Rung, pr: &Prep, x: u64) -> Rung {
+    let y = (((pr.t + 10 - (x as u128 * pr.b0 as u128) % 10) % 10) * pr.inv as u128) % 10;
     Rung {
         width: node.width + 1,
-        a: node.a + x * p as u64,
-        b: node.b + y as u64 * p as u64,
+        a: node.a + x * pr.p as u64,
+        b: node.b + y as u64 * pr.p as u64,
     }
+}
+
+pub fn child(n: u64, node: Rung, x: u64) -> Rung {
+    child_from(node, &prep(n, node), x)
 }
 
 /// The ten children of `node` on the next rung, ascending in `a`.
 pub fn grow(n: u64, node: Rung) -> Vec<Rung> {
-    let mut out: Vec<Rung> = Vec::with_capacity(10);
-    for x in 0..10 {
-        out.push(child(n, node, x));
-    }
-    out
+    let pr = prep(n, node);
+    (0..10).map(|x| child_from(node, &pr, x)).collect()
 }
 
 /// Factor `n` by walking the digit ladder: start from the four unit digits and grow one
@@ -154,10 +168,11 @@ pub fn ladder(n: u64) -> Option<Factor> {
         if pow10(width) > limit {
             return None;
         }
+        let prepared: Vec<(Rung, Prep)> = rung.iter().map(|&node| (node, prep(n, node))).collect();
         let mut next: Vec<Rung> = Vec::with_capacity(rung.len() * 10);
         for x in 0..10 {
-            for node in &rung {
-                next.push(child(n, *node, x));
+            for (node, pr) in &prepared {
+                next.push(child_from(*node, pr, x));
             }
         }
         rung = next;

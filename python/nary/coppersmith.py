@@ -15,10 +15,11 @@ the two shortest vectors.
 
 from __future__ import annotations
 
+import math
 from fractions import Fraction
 from math import comb
 
-__all__ = ["coppersmith_lsb", "ladder_cut", "lll"]
+__all__ = ["choose_m", "coppersmith_lsb", "ladder_cut", "lll"]
 
 
 # --------------------------------------------------------------------------- LLL
@@ -102,16 +103,33 @@ def _poly_gcd(a, b):
 # ------------------------------------------------------------------ Coppersmith
 
 
+def choose_m(n, x_bound):
+    """The smallest lattice size ``m`` whose Howgrave-Graham bound covers ``x_bound``.
+
+    Theorem 4.4 gives roots up to ``N**theta(m)`` with ``theta(m) = (m-1)/(2*(2m-1))``
+    (0.167, 0.200, 0.214, 0.222 for m = 2..5, tending to 0.25).  The lattice constant
+    ``2**((2m-1)/4)`` eats a little slack, so the rule asks for
+    ``theta(m) >= log(x_bound)/log(n) + 0.02``.
+    """
+    ratio = math.log(x_bound) / math.log(n)
+    for m in range(2, 20):
+        if (m - 1) / (2 * (2 * m - 1)) >= ratio + 0.02:
+            return m
+    return 20
+
+
 def coppersmith_lsb(n, p0, r, x_bound, m=None):
     """Find a divisor ``d`` of ``n`` with ``d == p0 (mod r)`` and ``0 <= (d - p0)/r < x_bound``.
 
     Returns ``d`` or ``None``. Needs ``gcd(r, n) == 1`` and ``x_bound`` inside the
     Coppersmith bound (about ``N**(1/4)`` for a balanced semiprime).  ``m`` sets the
-    lattice size (2*m polynomials, degree ``2*m - 1``); ``None`` tries 3, then 5.
+    lattice size (2*m polynomials, degree ``2*m - 1``); ``None`` picks it with
+    ``choose_m`` and falls back to ``2*m`` if that lattice misses the root.
     """
     if m is not None:
         return _coppersmith_lsb(n, p0, r, x_bound, m)
-    for mm in (3, 5):
+    m0 = choose_m(n, x_bound)
+    for mm in (m0, 2 * m0):
         d = _coppersmith_lsb(n, p0, r, x_bound, mm)
         if d is not None:
             return d
@@ -169,8 +187,12 @@ def ladder_cut(n, margin=0, m=None):
     ``d`` is the digit count of ``isqrt(n)``.  The walk builds ``4 * 10**(k-1)`` candidates
     at rung ``k`` and runs one lattice reduction per candidate, so the work is about
     ``10**(d/2)`` instead of ``10**d``.  Returns the factor pair, or ``None``.
+
+    ``m`` is the lattice size; ``None`` picks it once for the whole rung with ``choose_m``.
+    If every candidate misses, retry with a larger ``m`` (the lattice size is the one knob
+    that trades root bound against cost).
     """
-    from . import Factor, child, isqrt
+    from . import Factor, _next_rung, isqrt
 
     if n < 4:
         return None
@@ -189,11 +211,13 @@ def ladder_cut(n, margin=0, m=None):
     rung = _rung1(n)
     width = 1
     while width < k:
-        rung = [child(n, node, x) for x in range(10) for node in rung]
+        rung = _next_rung(n, rung)
         width += 1
 
     r = 10 ** k
     x_bound = limit // r + 1
+    if m is None:
+        m = choose_m(n, x_bound)
     tested = 0
     for node in rung:
         tested += 1

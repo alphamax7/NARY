@@ -12,38 +12,24 @@ $$
 Measured in this repo (Python): `c_node ≈ 1 µs`, `c_LLL(m=3) ≈ 0.05 s`, so
 `c_LLL / c_node ≈ 5·10^4`.
 
-## Worth doing
+## Done
 
-1. **Hoist `t` out of `child()`.** `t = (n − ab)/10^k mod 10` does not depend on the child
-   digit `x`, yet `child()` recomputes `node.a * node.b` for each of the ten children.
-   Compute `t` once per node in `grow()` (Python and Rust). Optionally carry
-   `p = ab mod 10^(k+1)` incrementally:
-   `p' = p + (a·y + b·x)·10^k (mod 10^(k+2))`.
-   No behaviour change; existing tests pin the answers.
+1. **Hoist `t` out of `child()`** — `_prep(n, node)` computes `(10^width, t, a^-1 mod 10, b mod 10)`
+   once per node; `grow()` and `_next_rung()` reuse it for all ten children (Python and Rust).
+2. **Choose `m` from the input** — `choose_m(n, x_bound)` picks the smallest `m` with
+   `theta(m) >= log(X)/log(n) + 0.02`; `ladder_cut` picks it once per rung. Measured:
+   `ladder_cut(1009*1013)` 4.7 s → 0.21 s, `ladder_cut(10007*10009)` 6.7 s → 0.02 s.
+3. **Cost documented** — `python/README.md` has the model, the 5·10^4 ratio and the `D ≈ 28` crossover.
+4. **Positioning** — `nary.rho` adds `factor`, `pollard_rho`, `is_prime`, `primes_below`;
+   the README says rho beats ladder + Coppersmith and names the deterministic niche.
 
-2. **Choose `m` from the input size.** With the model above, at 64-bit `N` (`D = 19.3`) the
-   minimum is `m = 3`, `k = 6` (`4·10^5` candidates); `m = 2` needs `k = 7` and is worse
-   (2.6·10^10 vs 2.0·10^10 node-equivalents). Replace "try 3 then 5" with a table over `D`.
+## Remaining
 
-3. **State what `ladder_cut` costs.** The READMEs read as if the cut is the win. At 64-bit
-   the plain ladder is 4·10^9 nodes (~4 s in Rust); the cut is 4·10^5 lattices (~10^10
-   node-equivalents) — about 5× *slower* with the Python constants. The crossover is around
-   `D ≈ 28` (`N ≈ 10^28`). Add a Cost note.
-
-4. **Position the package honestly.** Pollard rho is `O(N^(1/4))` expected with cheap ops and
-   beats ladder + Coppersmith at every size; the ladder's niche is a *deterministic* walk
-   (`m = 2` gives a deterministic `O(N^(1/3))`, the same class as Lehman's algorithm) and the
-   proofs. Say so in README "Limitations"; add a `pollard_rho` for practical use.
-
-5. **Pre-filter pipeline:** wheel (trial division by primes `< 10^6` removes ~96% of random
-   inputs: `e^(−γ)/ln 10^6 = 0.041`) → Pollard rho → `ladder_cut`.
-
-6. **Bit rungs (base 2).** Rung `k` holds `2^(k−1)` units and granularity 2 instead of 10:
-   on average `0.72·N^e` candidates against `1.56·N^e` for base 10 (~2× fewer). Needs a
-   base-parameterised ladder; `proof/05` carries over with `10 → 2`.
-
-7. **Benchmark `c_node` and `c_LLL` in Rust.** The ladder ships in Rust, LLL exists only in
-   Python; the ratio `5·10^4` is a Python number.
+- **Bit rungs (base 2).** Rung `k` holds `2^(k−1)` units and granularity 2 instead of 10:
+  on average `0.72·N^e` candidates against `1.56·N^e` for base 10 (~2× fewer). Needs a
+  base-parameterised ladder; `proof/05` carries over with `10 → 2`.
+- **Benchmark `c_node` and `c_LLL` in Rust.** The ladder ships in Rust, LLL exists only in
+  Python; the ratio `5·10^4` is a Python number.
 
 ## Checked and rejected
 

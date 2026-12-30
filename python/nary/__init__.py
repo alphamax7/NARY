@@ -97,6 +97,25 @@ def consistent(n: int, node: Rung) -> bool:
     return (node.a * node.b) % m == n % m
 
 
+def _prep(n: int, node: Rung) -> tuple[int, int, int, int]:
+    """The data every child of ``node`` shares: ``(10**width, t, a**-1 mod 10, b mod 10)``.
+
+    ``t = (n - a*b) / 10**width (mod 10)`` costs one product of two ``width``-digit
+    numbers and does not depend on the child digit, so it is computed once per node and
+    reused for all ten children.
+    """
+    p = 10 ** node.width
+    m = p * 10
+    t = ((n % m + m - (node.a * node.b) % m) % m) // p
+    return p, t, _inv10(node.a % 10), node.b % 10
+
+
+def _child_from(node: Rung, prep: tuple[int, int, int, int], x: int) -> Rung:
+    p, t, inv, b0 = prep
+    y = (((t + 10 - (x * b0) % 10) % 10) * inv) % 10
+    return Rung(width=node.width + 1, a=node.a + x * p, b=node.b + y * p)
+
+
 def child(n: int, node: Rung, x: int) -> Rung:
     """The child of ``node`` whose next digit of ``a`` is ``x``.
 
@@ -106,16 +125,26 @@ def child(n: int, node: Rung, x: int) -> Rung:
     """
     if not 0 <= x <= 9:
         raise ValueError("x must be a decimal digit")
-    p = 10 ** node.width
-    m = p * 10
-    t = ((n % m + m - (node.a * node.b) % m) % m) // p
-    y = (((t + 10 - (x * (node.b % 10)) % 10) % 10) * _inv10(node.a % 10)) % 10
-    return Rung(width=node.width + 1, a=node.a + x * p, b=node.b + y * p)
+    return _child_from(node, _prep(n, node), x)
 
 
 def grow(n: int, node: Rung) -> list[Rung]:
     """The ten children of ``node`` on the next rung, ascending in ``a``."""
-    return [child(n, node, x) for x in range(10)]
+    prep = _prep(n, node)
+    return [_child_from(node, prep, x) for x in range(10)]
+
+
+def _next_rung(n: int, rung: list[Rung]) -> list[Rung]:
+    """The children of every node of ``rung``, ascending in ``a`` (digit outer, node inner).
+
+    ``t`` is computed once per node instead of once per child: ten times fewer products.
+    """
+    prepared = [(node, _prep(n, node)) for node in rung]
+    out: list[Rung] = []
+    for x in range(10):
+        for node, prep in prepared:
+            out.append(_child_from(node, prep, x))
+    return out
 
 
 def _rung1(n: int) -> list[Rung]:
@@ -155,5 +184,5 @@ def ladder(n: int) -> Factor | None:
                 return Factor(a=node.a, b=n // node.a, width=width, tested=tested)
         if 10 ** width > limit:
             return None
-        rung = [child(n, node, x) for x in range(10) for node in rung]
+        rung = _next_rung(n, rung)
         width += 1

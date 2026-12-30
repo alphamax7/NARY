@@ -81,11 +81,52 @@ candidates) and runs one LLL reduction per candidate.
 | `ladder_cut(n, margin=0, m=None)` | Ladder to rung `ceil(d/2)` (`d` = digits of `isqrt(n)`), then Coppersmith per candidate |
 | `coppersmith_lsb(n, p0, r, x_bound, m=None)` | Divisor `d` of `n` with `d == p0 (mod r)` and `(d - p0)/r < x_bound` |
 | `lll(basis)` | Exact LLL reduction of an integer row basis (pure Python, `Fraction`) |
+| `choose_m(n, x_bound)` | Smallest lattice size `m` whose root bound covers `x_bound` |
 
-`m` is the lattice size: `2*m` polynomials of degree `2*m - 1`; `None` tries `m = 3` then 5.
-The `x_bound` must sit below `N**(1/4)`; `ladder_cut` picks the rung so that it does.
-The method needs `n` big enough for the lattice constants to fit, so tiny inputs (like 121)
-return `None` from `ladder_cut` and are better served by `ladder`.
+`m` is the lattice size: `2*m` polynomials of degree `2*m - 1`. `None` picks it once for the
+whole rung with `choose_m`: the smallest `m` with `theta(m) = (m-1)/(2(2m-1)) >= log(X)/log(n) + 0.02`
+(0.167, 0.200, 0.214, 0.222 for `m = 2..5`, tending to 0.25). The `x_bound` must sit below
+`N**(1/4)`; `ladder_cut` picks the rung so that it does. Tiny inputs (like 121) return `None`
+from `ladder_cut` and are better served by `ladder`.
+
+### What it costs
+
+The cut trades node count for lattice work, one LLL per candidate:
+
+$$
+T(m) = (c_{\text{LLL}}(m) + c_{\text{node}})\cdot 4\cdot 10^{k(m)-1},
+\qquad k(m) = \lceil e(m)\cdot D\rceil,
+\qquad e(m) = \frac{m}{4m-2},
+\qquad D = \log_{10} n .
+$$
+
+Measured here: `c_node ≈ 1 µs`, `c_LLL(m=3) ≈ 0.05 s`, so `c_LLL/c_node ≈ 5·10^4`. At 64-bit
+`n` the plain ladder is `4·10^9` nodes and the cut is `4·10^5` lattices ≈ `2·10^10`
+node-equivalents: about 5× **slower**. The crossover is around `D ≈ 28` (`n ≈ 10^28`).
+Use the cut when the walk would be astronomical, not as a speed default.
+
+## Practical factoring: the wheel and Pollard rho
+
+`nary.rho` is the path that actually gets used:
+
+```python
+from nary.rho import factor
+
+factor(1009 * 1013)        # (1009, 1013)
+factor(2**61 - 1)          # None  (prime, deterministic Miller-Rabin)
+```
+
+| Item | What it does |
+|---|---|
+| `factor(n, wheel_limit=1000)` | Smallest factor pair: wheel (primes below `wheel_limit`), then Pollard rho |
+| `pollard_rho(n)` | Brent's variant, `O(n**(1/4))` expected |
+| `is_prime(n)` | Deterministic Miller-Rabin for `n < 2**64` |
+| `primes_below(limit)` | Sieve of Eratosthenes |
+
+Pollard rho is `O(n**(1/4))` expected with cheap arithmetic and beats ladder + Coppersmith
+at every size; the ladder's niche is a deterministic guarantee (`m = 2` gives a deterministic
+`O(n**(1/3))` walk, the same class as Lehman's algorithm) and the proofs. A wheel to `10**6`
+settles ~96% of random inputs before rho runs (`e**-gamma / ln 10**6 = 0.041`).
 
 ## Test
 
@@ -93,8 +134,8 @@ return `None` from `ladder_cut` and are better served by `ladder`.
 python -m unittest discover -s tests -t .
 ```
 
-11 tests, including a brute-force cross-check of `ladder` against trial division for every
-`n` from 4 to 5000.
+25 tests: the ladder (brute-force cross-check for every `n` from 4 to 5000), the Coppersmith
+step, LLL, and the wheel / rho pipeline.
 
 ## Limitations
 
