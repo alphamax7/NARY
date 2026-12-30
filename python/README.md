@@ -78,10 +78,11 @@ candidates) and runs one LLL reduction per candidate.
 
 | Item | What it does |
 |---|---|
-| `ladder_cut(n, margin=0, m=None)` | Ladder to rung `ceil(d/2)` (`d` = digits of `isqrt(n)`), then Coppersmith per candidate |
+| `ladder_cut(n, margin=0, m=None, smooth=False)` | Ladder to rung `ceil(d/2)` (`d` = digits of `isqrt(n)`), then Coppersmith per candidate; `smooth=True` uses a smooth modulus `r` instead of `10**k` |
 | `coppersmith_lsb(n, p0, r, x_bound, m=None)` | Divisor `d` of `n` with `d == p0 (mod r)` and `(d - p0)/r < x_bound` |
 | `lll(basis)` | Exact LLL reduction of an integer row basis (pure Python, `Fraction`) |
 | `choose_m(n, x_bound)` | Smallest lattice size `m` whose root bound covers `x_bound` |
+| `smooth_modulus(n, limit)` | Smooth `r` in `[n**0.25, 8 n**0.25]` with the lowest predicted cost |
 
 `m` is the lattice size: `2*m` polynomials of degree `2*m - 1`. `None` picks it once for the
 whole rung with `choose_m`: the smallest `m` with `theta(m) = (m-1)/(2(2m-1)) >= log(X)/log(n) + 0.02`

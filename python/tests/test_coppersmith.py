@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import math
 import unittest
 from fractions import Fraction
 
 from nary import Factor, ladder
-from nary.coppersmith import coppersmith_lsb, ladder_cut, lll
+from nary.coppersmith import _phi_smooth, coppersmith_lsb, ladder_cut, lll, smooth_modulus
 
 
 def _reduced(basis, delta=Fraction(3, 4)):
@@ -83,6 +84,17 @@ class CoppersmithTests(unittest.TestCase):
 
     def test_prime_returns_none(self) -> None:
         self.assertIsNone(ladder_cut(101, m=3))
+
+    def test_smooth_modulus_cut(self) -> None:
+        self.assertEqual(ladder_cut(1009 * 1013, smooth=True).a, 1009)
+        self.assertEqual(ladder_cut(143, smooth=True).a, 11)
+
+    def test_smooth_modulus_beats_the_rung(self) -> None:
+        n = 10**24 + 7
+        limit = math.isqrt(n)
+        r, m = smooth_modulus(n, limit)
+        k = (len(str(limit)) + 1) // 2
+        self.assertLess(_phi_smooth(r), 4 * 10 ** (k - 1))
 
 
 if __name__ == "__main__":

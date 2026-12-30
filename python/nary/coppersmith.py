@@ -19,7 +19,7 @@ import math
 from fractions import Fraction
 from math import comb
 
-__all__ = ["choose_m", "coppersmith_lsb", "ladder_cut", "lll"]
+__all__ = ["choose_m", "coppersmith_lsb", "ladder_cut", "lll", "smooth_modulus"]
 
 
 # --------------------------------------------------------------------------- LLL
@@ -118,6 +118,57 @@ def choose_m(n, x_bound):
     return 20
 
 
+_SMOOTH_PRIMES = (2, 3, 5, 7, 11, 13, 17, 19)
+#: c_LLL(m) in node-equivalents, calibrated so that c_LLL(3) = 5e4.
+_LLL_UNIT = 5e4 / 243.0
+
+
+def _smooth_between(lo, hi):
+    """All numbers in ``[lo, hi]`` built from the primes 2..19."""
+    out = []
+
+    def rec(i, v):
+        if i == len(_SMOOTH_PRIMES):
+            if lo <= v <= hi:
+                out.append(v)
+            return
+        while v <= hi:
+            rec(i + 1, v)
+            v *= _SMOOTH_PRIMES[i]
+
+    rec(0, 1)
+    return sorted(set(out))
+
+
+def _phi_smooth(r):
+    """Euler phi of a number built from the primes 2..19."""
+    out = r
+    for p in _SMOOTH_PRIMES:
+        if r % p == 0:
+            out = out // p * (p - 1)
+    return out
+
+
+def smooth_modulus(n, limit):
+    """Pick a smooth modulus ``r`` in ``[n**0.25, 8 n**0.25]`` with the lowest predicted cost.
+
+    The cut needs ``r >= n**0.25``; the candidates are the units mod ``r``, ``phi(r)`` of
+    them.  A smooth ``r`` has ``phi(r)/r ~ 0.19`` against ``0.4`` for ``10**k``, at the
+    price of a larger ``m`` when ``r`` sits close to the bound.  Returns ``(r, m)``.
+    """
+    lo = max(2, math.isqrt(math.isqrt(n)))
+    best = None
+    for r in _smooth_between(lo, 8 * lo):
+        m = choose_m(n, limit // r + 1)
+        if m > 8:
+            continue
+        cost = (_LLL_UNIT * m ** 5 + 1) * _phi_smooth(r)
+        if best is None or cost < best[0]:
+            best = (cost, r, m)
+    if best is None:
+        return None, None
+    return best[1], best[2]
+
 def coppersmith_lsb(n, p0, r, x_bound, m=None):
     """Find a divisor ``d`` of ``n`` with ``d == p0 (mod r)`` and ``0 <= (d - p0)/r < x_bound``.
 
@@ -180,7 +231,19 @@ def _rung1(n):
     return [Rung(width=1, a=d, b=(n1 * inv10[d]) % 10) for d in (1, 3, 7, 9)]
 
 
-def ladder_cut(n, margin=0, m=None):
+def ladder_cut(n, margin=0, m=None, smooth=False):
+    """Factor ``n`` with Coppersmith, using the rung cut by default.
+
+    ``smooth=True`` picks a smooth modulus ``r`` in place of ``10**k`` (fewer candidates,
+    ``phi(r)``), and falls back to the rung path when the lattice misses.
+    """
+    f = _ladder_cut(n, margin, m, smooth)
+    if f is None and smooth:
+        f = _ladder_cut(n, margin, m, False)
+    return f
+
+
+def _ladder_cut(n, margin=0, m=None, smooth=False):
     """Factor ``n`` by walking the ladder to rung ``ceil(d/2) + margin`` and finishing with
     Coppersmith.
 
@@ -205,26 +268,31 @@ def ladder_cut(n, margin=0, m=None):
         return Factor(a=5, b=q, width=1, tested=1)
 
     limit = isqrt(n)
-    digits = len(str(limit))
-    k = (digits + 1) // 2 + margin
+    r, ms = smooth_modulus(n, limit) if smooth else (None, None)
+    if r is not None:
+        cands = [a for a in range(1, r) if math.gcd(a, r) == 1]
+        width = 0
+    else:
+        digits = len(str(limit))
+        k = (digits + 1) // 2 + margin
+        rung = _rung1(n)
+        width = 1
+        while width < k:
+            rung = _next_rung(n, rung)
+            width += 1
+        r = 10 ** k
+        cands = [node.a for node in rung]
 
-    rung = _rung1(n)
-    width = 1
-    while width < k:
-        rung = _next_rung(n, rung)
-        width += 1
-
-    r = 10 ** k
     x_bound = limit // r + 1
     if m is None:
-        m = choose_m(n, x_bound)
+        m = ms if ms is not None else choose_m(n, x_bound)
     tested = 0
-    for node in rung:
+    for a in cands:
         tested += 1
-        if node.a > 1 and node.a <= limit and n % node.a == 0:
-            return Factor(a=node.a, b=n // node.a, width=width, tested=tested)
-        d = coppersmith_lsb(n, node.a, r, x_bound, m=m)
+        if a > 1 and a <= limit and n % a == 0:
+            return Factor(a=a, b=n // a, width=width, tested=tested)
+        d = coppersmith_lsb(n, a, r, x_bound, m=m)
         if d is not None:
-            a, b = (d, n // d) if d <= n // d else (n // d, d)
-            return Factor(a=a, b=b, width=width, tested=tested)
+            lo, hi = (d, n // d) if d <= n // d else (n // d, d)
+            return Factor(a=lo, b=hi, width=width, tested=tested)
     return None

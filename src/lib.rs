@@ -180,6 +180,227 @@ pub fn ladder(n: u64) -> Option<Factor> {
     }
 }
 
+/// Greatest common divisor of two integers.
+fn gcd(mut a: u64, mut b: u64) -> u64 {
+    while b != 0 {
+        let t = a % b;
+        a = b;
+        b = t;
+    }
+    a
+}
+
+/// The floor of the square root of a 128-bit integer.
+fn isqrt_u128(x: u128) -> u128 {
+    if x < 2 {
+        return x;
+    }
+    let mut r: u128 = 1 << ((128 - x.leading_zeros() + 1) / 2);
+    loop {
+        let y = (r + x / r) / 2;
+        if y >= r {
+            return r;
+        }
+        r = y;
+    }
+}
+
+/// Factor `n` by streaming the rungs instead of storing them.
+///
+/// Rung `k` is exactly the ascending list of units modulo `10^k` (proof/01, Lemma 1.4),
+/// so the walk can be enumerated in place: for each `k`, try every `a < 10^k` with
+/// `gcd(a, 10) = 1`.  Same answer and the same `tested` count as `ladder`, with O(1)
+/// memory instead of `4 * 10^(k-1)` nodes.
+pub fn ladder_stream(n: u64) -> Option<Factor> {
+    if n < 4 {
+        return None;
+    }
+    if n % 2 == 0 {
+        return Some(Factor { a: 2, b: n / 2, width: 1, tested: 1 });
+    }
+    if n % 5 == 0 && n % 3 != 0 {
+        let q = n / 5;
+        if q < 2 {
+            return None;
+        }
+        return Some(Factor { a: 5, b: q, width: 1, tested: 1 });
+    }
+    let limit = isqrt(n);
+    let mut tested: u64 = 0;
+    let mut width: u32 = 1;
+    let mut p10: u64 = 10;
+    loop {
+        let mut a: u64 = 1;
+        while a < p10 {
+            if a % 2 != 0 && a % 5 != 0 {
+                tested += 1;
+                if a > 1 && a <= limit && n % a == 0 {
+                    return Some(Factor { a, b: n / a, width, tested });
+                }
+            }
+            a += 1;
+        }
+        if p10 > limit {
+            return None;
+        }
+        p10 *= 10;
+        width += 1;
+    }
+}
+
+/// The residues in `1..wheel` that are coprime to `wheel`.
+fn wheel_residues(wheel: u64) -> Vec<u64> {
+    (1..wheel).filter(|&r| gcd(r, wheel) == 1).collect()
+}
+
+/// Same walk as `ladder_stream`, but only numbers coprime to `wheel` are tested.
+///
+/// `wheel` must be a multiple of 10 (10, 30, 210, 30030, ...).  Candidate density is
+/// `phi(wheel)/wheel`: 0.400 for 10, 0.267 for 30, 0.229 for 210, 0.192 for 30030, so a
+/// bigger wheel tests fewer numbers for the same answer.
+pub fn ladder_wheel(n: u64, wheel: u64) -> Option<Factor> {
+    if wheel < 10 || wheel % 10 != 0 {
+        return ladder_stream(n);
+    }
+    if n < 4 {
+        return None;
+    }
+    if n % 2 == 0 {
+        return Some(Factor { a: 2, b: n / 2, width: 1, tested: 1 });
+    }
+    if n % 5 == 0 && n % 3 != 0 {
+        let q = n / 5;
+        if q < 2 {
+            return None;
+        }
+        return Some(Factor { a: 5, b: q, width: 1, tested: 1 });
+    }
+    // A wheel skips every multiple of its primes, so those primes are tested first.
+    let mut w = wheel;
+    while w % 2 == 0 {
+        w /= 2;
+    }
+    let mut p = 3u64;
+    while p * p <= w {
+        if w % p == 0 {
+            if n % p == 0 {
+                if p == n {
+                    return None;
+                }
+                return Some(Factor { a: p, b: n / p, width: 1, tested: 1 });
+            }
+            while w % p == 0 {
+                w /= p;
+            }
+        }
+        p += 2;
+    }
+    if w > 1 && n % w == 0 {
+        if w == n {
+            return None;
+        }
+        return Some(Factor { a: w, b: n / w, width: 1, tested: 1 });
+    }
+    let limit = isqrt(n);
+    let residues = wheel_residues(wheel);
+    let mut tested: u64 = 0;
+    let mut width: u32 = 1;
+    let mut p10: u64 = 10;
+    loop {
+        let mut block: u64 = 0;
+        while block < p10 {
+            for &r in &residues {
+                let a = block + r;
+                if a >= p10 {
+                    continue;
+                }
+                tested += 1;
+                if a > 1 && a <= limit && n % a == 0 {
+                    return Some(Factor { a, b: n / a, width, tested });
+                }
+            }
+            block += wheel;
+        }
+        if p10 > limit {
+            return None;
+        }
+        p10 *= 10;
+        width += 1;
+    }
+}
+
+/// Primes used to sieve Lehman's `(k, a)` pairs.
+const SIEVE_PRIMES: [u64; 20] = [
+    3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73,
+];
+
+/// Deterministic factoring in `O(n^(1/3) log n)`: Lehman's algorithm with a small-prime sieve.
+///
+/// For `k = 1..=cbrt(n)` and `a` in `[2*sqrt(kn), 2*sqrt(kn) + n^(1/4)/(4*sqrt(k))]`, a
+/// factor of `n` appears exactly when `a^2 - 4kn` is a square `b^2`, and then
+/// `gcd(a + b, n)` is a nontrivial factor.  A prime `p` filters first `k` (4kn must be a
+/// quadratic residue mod p) and then `a` (a must be one of the two roots mod p).
+///
+/// `width` in the result is 0 (not a ladder rung); `tested` counts the trial-division
+/// steps plus the `(k, a)` candidates that survived the sieve.
+pub fn lehman(n: u64) -> Option<Factor> {
+    if n < 4 {
+        return None;
+    }
+    if n % 2 == 0 {
+        return Some(Factor { a: 2, b: n / 2, width: 0, tested: 1 });
+    }
+    let mut cbrt = isqrt(n);
+    while cbrt > 0 && cbrt * cbrt * cbrt > n {
+        cbrt -= 1;
+    }
+    let ceil_cbrt = if cbrt * cbrt * cbrt == n { cbrt } else { cbrt + 1 };
+    let mut tested: u64 = 0;
+    let mut p: u64 = 3;
+    while p <= cbrt {
+        tested += 1;
+        if n % p == 0 {
+            return Some(Factor { a: p, b: n / p, width: 0, tested });
+        }
+        p += 2;
+    }
+    let n4 = (n as f64).sqrt().sqrt();
+    let tables: Vec<(u64, Vec<bool>)> = SIEVE_PRIMES
+        .iter()
+        .map(|&pr| {
+            let mut t = vec![false; pr as usize];
+            for r in 0..pr {
+                t[(r * r % pr) as usize] = true;
+            }
+            (pr, t)
+        })
+        .collect();
+    for k in 1..=ceil_cbrt {
+        let kn4: u128 = 4 * k as u128 * n as u128;
+        let s = isqrt_u128(kn4);
+        let a_start = if s * s == kn4 { s } else { s + 1 };
+        let span = (n4 / (4.0 * (k as f64).sqrt())) as u128 + 1;
+        let a_end = a_start + span;
+        for a in a_start..=a_end {
+            let d = a * a - kn4;
+            if !tables.iter().all(|(pr, t)| t[(d % *pr as u128) as usize]) {
+                continue;
+            }
+            tested += 1;
+            let b = isqrt_u128(d);
+            if b * b == d {
+                let g = gcd((a + b) as u64, n);
+                if g > 1 && g < n {
+                    let (lo, hi) = if g <= n / g { (g, n / g) } else { (n / g, g) };
+                    return Some(Factor { a: lo, b: hi, width: 0, tested });
+                }
+            }
+        }
+    }
+
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -311,6 +532,54 @@ mod tests {
         assert_eq!(ladder(899).unwrap().tested, 16);
         assert!(ladder(143).unwrap().tested <= 4 + rung_size(2));
         assert!(ladder(899).unwrap().tested <= 4 + rung_size(2));
+    }
+
+    #[test]
+    fn stream_matches_ladder_exactly() {
+        for n in 4u64..4001 {
+            let a = ladder(n);
+            let b = ladder_stream(n);
+            assert_eq!(
+                a.map(|f| (f.a, f.b, f.width, f.tested)),
+                b.map(|f| (f.a, f.b, f.width, f.tested)),
+                "n = {n}"
+            );
+        }
+    }
+
+    #[test]
+    fn wheel_matches_ladder_and_tests_fewer() {
+        for wheel in [30u64, 210, 30030] {
+            let mut saved = 0u64;
+            for n in (4u64..4001).step_by(7) {
+                let a = ladder(n).map(|f| (f.a, f.b));
+                let b = ladder_wheel(n, wheel).map(|f| (f.a, f.b));
+                assert_eq!(a, b, "n = {n}, wheel = {wheel}");
+                if let (Some(x), Some(y)) = (ladder(n), ladder_wheel(n, wheel)) {
+                    if y.tested < x.tested {
+                        saved += 1;
+                    }
+                }
+            }
+            assert!(saved > 0, "wheel {wheel} never tested fewer nodes");
+        }
+    }
+
+    #[test]
+    fn lehman_factors_and_rejects_primes() {
+        for n in 4u64..4001 {
+            let got = lehman(n).map(|f| (f.a, f.b));
+            let want = ladder(n).map(|f| (f.a, f.b));
+            assert_eq!(got, want, "n = {n}");
+        }
+        for n in [1009u64 * 1013, 10007 * 10009, 99991 * 99989, 1009 * 1000003] {
+            let f = lehman(n).unwrap();
+            assert_eq!(f.a * f.b, n);
+            assert!(f.a <= f.b);
+        }
+        for p in [97u64, 101, 7919] {
+            assert!(lehman(p).is_none(), "p = {p}");
+        }
     }
 
     #[test]

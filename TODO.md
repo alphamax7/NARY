@@ -22,14 +22,32 @@ Measured in this repo (Python): `c_node ≈ 1 µs`, `c_LLL(m=3) ≈ 0.05 s`, so
 3. **Cost documented** — `python/README.md` has the model, the 5·10^4 ratio and the `D ≈ 28` crossover.
 4. **Positioning** — `nary.rho` adds `factor`, `pollard_rho`, `is_prime`, `primes_below`;
    the README says rho beats ladder + Coppersmith and names the deterministic niche.
+5. **Streaming ladder** (report item 1) — `ladder_stream(n)`: rung `k` is the ascending list
+   of units mod `10^k`, so the walk needs O(1) memory; same answers and same `tested` counts
+   as `ladder` (tested on 4..4000).
+6. **Wheel** (report item 2) — `ladder_wheel(n, wheel)`: tests only numbers coprime to a
+   wheel (10, 30, 210, 30030), after trial-dividing the wheel's own primes.
+7. **Lehman with a sieve** (report item 4) — `lehman(n)`: deterministic `O(n^(1/3))`, the
+   `a^2 - 4kn = b^2` search filtered by 20 primes (a QR table per prime).
+8. **Smooth modulus for `ladder_cut`** — `smooth_modulus(n, limit)` picks a smooth
+   `r >= n^(1/4)` minimising `(c_LLL(m)+1)*phi(r)`; at 24 digits it gives 1.38e6 candidates
+   against 4e6 for `10^k`.
 
 ## Remaining
 
-- **Bit rungs (base 2).** Rung `k` holds `2^(k−1)` units and granularity 2 instead of 10:
-  on average `0.72·N^e` candidates against `1.56·N^e` for base 10 (~2× fewer). Needs a
-  base-parameterised ladder; `proof/05` carries over with `10 → 2`.
-- **Benchmark `c_node` and `c_LLL` in Rust.** The ladder ships in Rust, LLL exists only in
-  Python; the ratio `5·10^4` is a Python number.
+- **Incremental LLL update** — `lll()` recomputes Gram–Schmidt for all rows `i >= k-1` after
+  each swap; the textbook update is O(n) per swap.
+- **Pollard–Strassen** — the deterministic `N^(1/4+o(1))` method that is the better answer
+  to "deterministic factoring" than ladder + Coppersmith.
+- **Literature note** — Hittmeir `N^(2/9+o(1))`, Harvey `O(N^(1/5) log^(16/5) N)`: the
+  deterministic exponent has moved past 1/4; nary's `1/3` is not competitive.
+
+## Superseded by the report
+
+- **Bit rungs (base 2)** — subsumed by the wheel: 0.5 density vs 0.192 for a 30030 wheel.
+- **Benchmark `c_node` and `c_LLL` in Rust** — still open, but the Python ratio `5·10^4`
+  is what the cost model uses.
+
 
 ## Checked and rejected
 
