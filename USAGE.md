@@ -17,6 +17,27 @@ cargo test
 
 There is no binary target; use the library from a program or from `cargo test`.
 
+## Try it on one number
+
+`examples/factor.rs` takes `n` on the command line (default 889):
+
+```sh
+cargo run --example factor -- 889
+# 889 = 7 * 127 (rung 1, 3 nodes tested)
+cargo run --example factor -- 899
+# 899 = 29 * 31 (rung 2, 16 nodes tested)
+```
+
+It tries `ladder`, then `lehman`, and prints `n is prime` when neither finds a factor.
+
+Without cargo:
+
+```sh
+rustc --edition 2021 --crate-type lib src/lib.rs -o libnary.rlib
+rustc --edition 2021 --extern nary=libnary.rlib examples/factor.rs -o factor
+./factor 889
+```
+
 ## Quick start
 
 ```rust
