@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>nary — digit ladder visualizer</title>
+<style>
+  :root { --ink: #1b1f24; --muted: #5b6572; --line: #c9d1da; --box: #f3f5f8; --found: #1f9d55; --path: #d8f3e3; --tested: #e3e9f0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px; font: 14px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: #fff; }
+  h1 { margin: 0 0 4px; font-size: 20px; letter-spacing: -0.01em; }
+  .sub { margin: 0 0 16px; color: var(--muted); max-width: 70ch; }
+  form { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-bottom: 14px; }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+  input { font: 14px ui-monospace, SFMono-Regular, Menlo, monospace; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; }
+  input#n { width: 22ch; }
+  input#maxr { width: 6ch; }
+  button { font: inherit; padding: 7px 14px; border: 1px solid var(--ink); background: var(--ink); color: #fff; border-radius: 6px; cursor: pointer; }
+  #stats { font: 14px ui-monospace, SFMono-Regular, Menlo, monospace; margin-bottom: 10px; }
+  #stats b { color: var(--found); }
+  #stats span.err { color: #c0392b; }
+  table.rungs { border-collapse: collapse; margin: 0 0 14px; font-size: 12px; }
+  table.rungs th, table.rungs td { padding: 3px 10px 3px 0; text-align: right; }
+  table.rungs th { color: var(--muted); font-weight: 500; text-align: right; }
+  table.rungs td:first-child, table.rungs th:first-child { text-align: left; }
+  #legend { display: flex; gap: 18px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+  .key { display: inline-flex; align-items: center; gap: 6px; }
+  .sw { width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--line); display: inline-block; }
+  #canvas { display: block; max-width: 100%; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  .lbl { font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .colhead { font: 12px ui-sans-serif, system-ui, sans-serif; fill: var(--muted); }
+</style>
+</head>
+<body>
+<h1>nary · least-significant-digit ladder</h1>
+<p class="sub">Each column is a rung: the low <em>k</em> digits of both factors, with <code>a·b ≡ n (mod 10ᵏ)</code>.
+Growing a node picks the next digit of <code>a</code>; the next digit of <code>b</code> is then forced, so all ten children survive.
+Nothing is eliminated.</p>
+
+<form id="controls">
+  <label>n <input id="n" value="899" inputmode="numeric" autocomplete="off"></label>
+  <label>max rung <input id="maxr" type="number" value="3" min="1" max="4"></label>
+  <button type="submit">Draw</button>
+</form>
+
+<div id="stats"></div>
+<table class="rungs" id="rungs"></table>
+<div id="legend">
+  <span class="key"><span class="sw" style="background:var(--found)"></span>factor found (a divides n)</span>
+  <span class="key"><span class="sw" style="background:var(--path)"></span>path to the factor</span>
+  <span class="key"><span class="sw" style="background:var(--tested)"></span>tested and rejected</span>
+  <span class="key"><span class="sw" style="background:var(--box)"></span>not reached</span>
+</div>
+<svg id="canvas" xmlns="http://www.w3.org/2000/svg"></svg>
+
+<script>
+const UNIT = [1n, 3n, 7n, 9n];
+const inv10 = d => d === 1n ? 1n : d === 3n ? 7n : d === 7n ? 3n : 9n;
+const pow10 = k => 10n ** BigInt(k);
+
+function isqrt(n) {
+  if (n < 2n) return n;
+  let x = 1n << BigInt((n.toString(2).length + 1) >> 1);
+  for (;;) {
+    const y = (x + n / x) >> 1n;
+    if (y >= x) return x;
+    x = y;
+  }
+}
+
+function child(n, node, x) {
+  const p = pow10(node.width), m = p * 10n;
+  const t = ((n % m + m - (node.a * node.b) % m) % m) / p;
+  const y = (((t + 10n - (x * (node.b % 10n)) % 10n) % 10n) * inv10(node.a % 10n)) % 10n;
+  return { width: node.width + 1, a: node.a + x * p, b: node.b + y * p, x, parent: node.i };
+}
+
+function build(n, maxRung) {
+  const limit = isqrt(n);
+  const levels = [];
+  let rung = UNIT.map((d, i) => ({ width: 1, a: d, b: (n % 10n) * inv10(d) % 10n, x: 0, parent: -1, i }));
+  let width = 1, tested = 0, found = null;
+  for (;;) {
+    levels.push(rung);
+    for (let i = 0; i < rung.length; i++) {
+      const node = rung[i];
+      tested++;
+      if (node.a > 1n && node.a <= limit && n % node.a === 0n) {
+        found = { width, index: i, node };
+        break;
+      }
+    }
+    if (found) break;
+    if (pow10(width) > limit) break;
+    if (width >= maxRung) break;
+    const next = [];
+    for (let x = 0n; x < 10n; x++) {
+      for (const node of rung) {
+        const c = child(n, node, x);
+        c.i = next.length;
+        next.push(c);
+      }
+    }
+    rung = next;
+    width++;
+  }
+  return { levels, found, tested, limit };
+}
+
+function draw(model, n) {
+  const svg = document.getElementById('canvas');
+  const levels = model.levels;
+  const boxW = 104, boxH = 22, colGap = 132, rowGap = 28, padX = 16, padY = 44;
+  const colX = i => padX + i * (boxW + colGap);
+
+  const ys = levels.map(l => l.map(() => 0));
+  const last = levels.length - 1;
+  ys[last] = levels[last].map((_, i) => padY + i * rowGap);
+  for (let L = last - 1; L >= 0; L--) {
+    const kids = levels[L + 1];
+    for (let i = 0; i < levels[L].length; i++) {
+      let lo = Infinity, hi = -Infinity;
+      for (let j = 0; j < kids.length; j++) {
+        if (kids[j].parent === i) { lo = Math.min(lo, ys[L + 1][j]); hi = Math.max(hi, ys[L + 1][j]); }
+      }
+      ys[L][i] = (lo + hi) / 2;
+    }
+  }
+
+  const pathSet = new Set();
+  if (model.found) {
+    let L = model.found.width - 1, i = model.found.index;
+    while (L >= 0 && i >= 0) {
+      pathSet.add(L + ':' + i);
+      i = levels[L][i].parent;
+      L--;
+    }
+  }
+  const testedSet = new Set();
+  if (model.found) {
+    const L = model.found.width - 1;
+    for (let i = 0; i <= model.found.index; i++) testedSet.add(L + ':' + i);
+  } else {
+    for (let L = 0; L < levels.length; L++) for (let i = 0; i < levels[L].length; i++) testedSet.add(L + ':' + i);
+  }
+
+  const width = padX * 2 + levels.length * boxW + (levels.length - 1) * colGap;
+  const height = padY + Math.max(1, levels[last].length) * rowGap + padY;
+  svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+  svg.setAttribute('width', width);
+  svg.setAttribute('height', height);
+  svg.innerHTML = '';
+
+  const add = (tag, attrs, text) => {
+    const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const k in attrs) el.setAttribute(k, attrs[k]);
+    if (text !== undefined) el.textContent = text;
+    svg.appendChild(el);
+    return el;
+  };
+
+  for (let L = 0; L < levels.length; L++) {
+    add('text', { x: colX(L), y: 22, class: 'colhead' }, `rung ${L + 1} · ${levels[L].length} nodes`);
+  }
+
+  for (let L = 0; L + 1 < levels.length; L++) {
+    for (let j = 0; j < levels[L + 1].length; j++) {
+      const p = levels[L][levels[L + 1][j].parent];
+      const pi = levels[L + 1][j].parent;
+      const x1 = colX(L) + boxW, y1 = ys[L][pi] + boxH / 2;
+      const x2 = colX(L + 1), y2 = ys[L + 1][j] + boxH / 2;
+      const onPath = pathSet.has(L + ':' + pi) && pathSet.has(L + 1 + ':' + j);
+      add('path', {
+        d: `M${x1} ${y1} C${x1 + colGap / 2} ${y1} ${x2 - colGap / 2} ${y2} ${x2} ${y2}`,
+        fill: 'none',
+        stroke: onPath ? '#1f9d55' : '#d5dbe3',
+        'stroke-width': onPath ? 2 : 1
+      });
+    }
+  }
+
+  for (let L = 0; L < levels.length; L++) {
+    for (let i = 0; i < levels[L].length; i++) {
+      const node = levels[L][i];
+      const key = L + ':' + i;
+      const isFound = model.found && L === model.found.width - 1 && i === model.found.index;
+      const onPath = pathSet.has(key) && !isFound;
+      const fill = isFound ? '#1f9d55' : onPath ? '#d8f3e3' : testedSet.has(key) ? '#e3e9f0' : '#f3f5f8';
+      const stroke = isFound ? '#1f9d55' : onPath ? '#1f9d55' : '#c9d1da';
+      const ink = isFound ? '#ffffff' : '#1b1f24';
+      const x = colX(L), y = ys[L][i];
+      add('rect', { x, y, width: boxW, height: boxH, rx: 5, fill, stroke, 'stroke-width': 1 });
+      add('text', { x: x + boxW / 2, y: y + boxH - 7, class: 'lbl', 'text-anchor': 'middle', fill: ink },
+        `a ${node.a}  b ${node.b}`);
+      const tip = add('title', {}, `a = ${node.a}, b = ${node.b}  (mod 10^${node.width})\n${node.a} × ${node.b} ≡ ${n % pow10(node.width)} (mod ${pow10(node.width)})`);
+      svg.appendChild(tip);
+    }
+  }
+}
+
+function show(nStr, maxRung) {
+  const stats = document.getElementById('stats');
+  const rungs = document.getElementById('rungs');
+  let n;
+  try { n = BigInt(nStr.trim()); } catch (e) { stats.innerHTML = '<span class="err">n must be a non-negative integer</span>'; rungs.innerHTML = ''; document.getElementById('canvas').innerHTML = ''; return; }
+  if (n < 0n) { stats.innerHTML = '<span class="err">n must be a non-negative integer</span>'; rungs.innerHTML = ''; document.getElementById('canvas').innerHTML = ''; return; }
+
+  const model = build(n, maxRung);
+  if (model.found) {
+    const f = model.found.node;
+    stats.innerHTML = `${n} = <b>${f.a} × ${n / f.a}</b> · found on rung ${model.found.width} · ${model.tested} nodes tested · ${model.levels[model.levels.length - 1].length} nodes on that rung`;
+  } else if (n < 4n) {
+    stats.innerHTML = `${n} is too small to factor`;
+  } else if (pow10(model.levels.length) > model.limit && model.levels.length < maxRung) {
+    stats.innerHTML = `${n} is prime · ${model.tested} nodes tested across ${model.levels.length} rungs`;
+  } else {
+    stats.innerHTML = `no factor found on the rungs drawn (cap reached) · ${model.tested} nodes tested`;
+  }
+
+  let rows = '<tr><th>rung</th><th>nodes</th><th>4·10^(k−1)</th><th>eliminated</th></tr>';
+  for (let L = 0; L < model.levels.length; L++) {
+    rows += `<tr><td>${L + 1}</td><td>${model.levels[L].length}</td><td>${4 * 10 ** L}</td><td>0</td></tr>`;
+  }
+  rungs.innerHTML = rows;
+
+  draw(model, n);
+}
+
+document.getElementById('controls').addEventListener('submit', ev => {
+  ev.preventDefault();
+  show(document.getElementById('n').value, Math.max(1, Math.min(4, parseInt(document.getElementById('maxr').value, 10) || 3)));
+});
+show('899', 3);
+</script>
+</body>
+</html>

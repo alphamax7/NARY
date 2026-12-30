@@ -4,6 +4,7 @@ The least-significant-digit ladder for factoring `n = a * b`, in Rust. No depend
 
 See [USAGE.md](USAGE.md) for build steps, the full API walkthrough and troubleshooting.
 A Python package with the same API lives in [python/](python/README.md).
+Open [visualizer/index.html](visualizer/index.html) in a browser to draw the ladder for any `n`.
 
 ## The method
 
