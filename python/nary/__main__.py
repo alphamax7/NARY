@@ -20,6 +20,9 @@ def main(argv: list[str] | None = None) -> int:
     if n < 0:
         print("N must be nonnegative", file=sys.stderr)
         return 2
+    if n < 4:
+        print(f"{n} has no factor pair (n < 4)")
+        return 0
     found = ladder(n)
     if found is None:
         print(f"{n} is prime")

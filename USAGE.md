@@ -42,6 +42,25 @@ those factors are not coprime to 10. Any `u64` input is safe: products inside a 
 Cost: about `4 * 10^(d - 1)` nodes for a factor of `d` digits, so `ladder` is practical only
 for inputs up to roughly 12 digits.
 
+### `ladder_stream(n: u64) -> Option<Factor>`
+
+The same walk with O(1) memory: rung `k` is the ascending list of units modulo `10^k`, so it
+can be enumerated in place. Same answer and the same `tested` count as `ladder`.
+
+### `ladder_wheel(n: u64, wheel: u64) -> Option<Factor>`
+
+Same walk, but only numbers coprime to `wheel` are tested (the wheel's own primes are
+trial-divided first). `wheel` must be a multiple of 30 — 30, 210 or 30030 give densities
+0.267, 0.229 and 0.192 against 0.400 for the plain ladder; anything else falls back to
+`ladder_stream`.
+
+### `lehman(n: u64) -> Option<Factor>`
+
+Deterministic `O(n^(1/3) log n)` factoring: trial division to `floor(cbrt(n))`, then
+Lehman's `a^2 - 4kn = b^2` search for `k = 1..=ceil(cbrt(n))`, with a 20-prime
+quadratic-residue sieve on `a^2 - 4kn`. `width` is 0 (not a rung); `tested` counts the
+trial-division steps plus the `(k, a)` candidates that survived the sieve.
+
 ### `Factor`
 
 ```rust

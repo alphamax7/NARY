@@ -88,11 +88,6 @@ pub fn consistent(n: u64, node: Rung) -> bool {
     (node.a as u128 * node.b as u128) % m == n as u128 % m
 }
 
-/// The child of `node` whose next digit of `a` is `x`.
-///
-/// `a` grows to `a + x * 10^width`, and the next digit `y` of `b` is the unique digit with
-/// `a * b == n (mod 10^(width + 1))`: `y = (t - x * b) * a^-1 (mod 10)`, where
-/// `t = (n - a * b) / 10^width (mod 10)`.
 /// The data every child of a node shares: `(10^width, t, a^-1 mod 10, b mod 10)`.
 ///
 /// `t = (n - a*b) / 10^width (mod 10)` costs one product of two `width`-digit numbers
@@ -120,6 +115,11 @@ fn child_from(node: Rung, pr: &Prep, x: u64) -> Rung {
     }
 }
 
+/// The child of `node` whose next digit of `a` is `x`.
+///
+/// `a` grows to `a + x * 10^width`, and the next digit `y` of `b` is the unique digit with
+/// `a * b == n (mod 10^(width + 1))`: `y = (t - x * b) * a^-1 (mod 10)`, where
+/// `t = (n - a * b) / 10^width (mod 10)`.
 pub fn child(n: u64, node: Rung, x: u64) -> Rung {
     child_from(node, &prep(n, node), x)
 }
@@ -255,11 +255,13 @@ fn wheel_residues(wheel: u64) -> Vec<u64> {
 
 /// Same walk as `ladder_stream`, but only numbers coprime to `wheel` are tested.
 ///
-/// `wheel` must be a multiple of 10 (10, 30, 210, 30030, ...).  Candidate density is
-/// `phi(wheel)/wheel`: 0.400 for 10, 0.267 for 30, 0.229 for 210, 0.192 for 30030, so a
-/// bigger wheel tests fewer numbers for the same answer.
+/// `wheel` must be a multiple of 30 (30, 210, 30030, ...); anything else falls back to
+/// `ladder_stream`.  Candidate density is `phi(wheel)/wheel`: 0.267 for 30, 0.229 for
+/// 210, 0.192 for 30030, so a bigger wheel tests fewer numbers for the same answer.
 pub fn ladder_wheel(n: u64, wheel: u64) -> Option<Factor> {
-    if wheel < 10 || wheel % 10 != 0 {
+    // The wheel's own primes are trial-divided first, so a wheel without 3 would return
+    // 5 as the smallest factor of 15.  Only wheels that are multiples of 30 are used.
+    if wheel < 30 || wheel % 30 != 0 {
         return ladder_stream(n);
     }
     if n < 4 {
@@ -334,12 +336,34 @@ const SIEVE_PRIMES: [u64; 20] = [
     3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73,
 ];
 
+/// `x` cubed, in 128 bits so that `x` up to 2^22 cannot overflow.
+fn cube(x: u64) -> u128 {
+    let x = x as u128;
+    x * x * x
+}
+
+/// The floor of the cube root of `n`, by binary search on `[0, 2^22]` (2^22 > cbrt(2^64)).
+fn icbrt(n: u64) -> u64 {
+    let mut lo: u64 = 0;
+    let mut hi: u64 = 1 << 22;
+    while lo < hi {
+        let mid = (lo + hi + 1) / 2;
+        if cube(mid) <= n as u128 {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    lo
+}
+
 /// Deterministic factoring in `O(n^(1/3) log n)`: Lehman's algorithm with a small-prime sieve.
 ///
-/// For `k = 1..=cbrt(n)` and `a` in `[2*sqrt(kn), 2*sqrt(kn) + n^(1/4)/(4*sqrt(k))]`, a
-/// factor of `n` appears exactly when `a^2 - 4kn` is a square `b^2`, and then
-/// `gcd(a + b, n)` is a nontrivial factor.  A prime `p` filters first `k` (4kn must be a
-/// quadratic residue mod p) and then `a` (a must be one of the two roots mod p).
+/// Trial-divide to `floor(cbrt(n))`, then for `k = 1..=ceil(cbrt(n))` and `a` in
+/// `[2*sqrt(kn), 2*sqrt(kn) + n^(1/4)/(4*sqrt(k))]`, a factor of `n` appears when
+/// `a^2 - 4kn` is a square `b^2`, and then `gcd(a + b, n)` is a nontrivial factor.
+/// A prime `p` filters each `a`: `a^2 - 4kn` must be a quadratic residue mod `p`.
+/// `k` is never skipped — `a^2 - b^2 = (a-b)(a+b)` hits every residue mod an odd prime.
 ///
 /// `width` in the result is 0 (not a ladder rung); `tested` counts the trial-division
 /// steps plus the `(k, a)` candidates that survived the sieve.
@@ -350,11 +374,8 @@ pub fn lehman(n: u64) -> Option<Factor> {
     if n % 2 == 0 {
         return Some(Factor { a: 2, b: n / 2, width: 0, tested: 1 });
     }
-    let mut cbrt = isqrt(n);
-    while cbrt > 0 && cbrt * cbrt * cbrt > n {
-        cbrt -= 1;
-    }
-    let ceil_cbrt = if cbrt * cbrt * cbrt == n { cbrt } else { cbrt + 1 };
+    let cbrt = icbrt(n);
+    let ceil_cbrt = if cube(cbrt) == n as u128 { cbrt } else { cbrt + 1 };
     let mut tested: u64 = 0;
     let mut p: u64 = 3;
     while p <= cbrt {
@@ -549,7 +570,7 @@ mod tests {
 
     #[test]
     fn wheel_matches_ladder_and_tests_fewer() {
-        for wheel in [30u64, 210, 30030] {
+        for wheel in [10u64, 30, 210, 30030] {
             let mut saved = 0u64;
             for n in (4u64..4001).step_by(7) {
                 let a = ladder(n).map(|f| (f.a, f.b));
@@ -561,7 +582,9 @@ mod tests {
                     }
                 }
             }
-            assert!(saved > 0, "wheel {wheel} never tested fewer nodes");
+            if wheel >= 30 {
+                assert!(saved > 0, "wheel {wheel} never tested fewer nodes");
+            }
         }
     }
 
@@ -580,6 +603,27 @@ mod tests {
         for p in [97u64, 101, 7919] {
             assert!(lehman(p).is_none(), "p = {p}");
         }
+    }
+
+    #[test]
+    fn integer_cube_root() {
+        for k in [1u64, 2, 3, 10, 999, 1000, 1001, 100_000, 2_642_245] {
+            let k3 = k * k * k;
+            assert_eq!(icbrt(k3), k);
+            assert_eq!(icbrt(k3 - 1), k - 1);
+            if k3 < u64::MAX {
+                assert_eq!(icbrt(k3 + 1), k);
+            }
+        }
+        assert_eq!(icbrt(0), 0);
+    }
+
+    #[test]
+    fn lehman_handles_large_inputs() {
+        // isqrt(n)^3 leaves u64 above n ~ 7e12, so the cube root must be computed in u128.
+        let n = 3_000_017u64 * 3_000_019;
+        let f = lehman(n).unwrap();
+        assert_eq!(f.a * f.b, n);
     }
 
     #[test]
@@ -603,3 +647,4 @@ mod tests {
         assert!(consistent(n, kid));
     }
 }
+

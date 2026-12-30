@@ -288,13 +288,21 @@ def _ladder_cut(n, margin=0, m=None, smooth=False):
     x_bound = limit // r + 1
     if m is None:
         m = ms if ms is not None else choose_m(n, x_bound)
+    # r must be invertible mod n for the lattice; when it is not (n divisible by 2 or 5
+    # but not caught above, e.g. 15 = 3 * 5), only the plain division test can hit.
+    invertible = math.gcd(r, n) == 1
     tested = 0
     for a in cands:
         tested += 1
         if a > 1 and a <= limit and n % a == 0:
             return Factor(a=a, b=n // a, width=width, tested=tested)
-        d = coppersmith_lsb(n, a, r, x_bound, m=m)
+        d = coppersmith_lsb(n, a, r, x_bound, m=m) if invertible else None
         if d is not None:
             lo, hi = (d, n // d) if d <= n // d else (n // d, d)
             return Factor(a=lo, b=hi, width=width, tested=tested)
+    if limit <= 10_000:
+        # The lattice constants do not fit tiny inputs; the plain walk is cheap there.
+        from . import ladder
+
+        return ladder(n)
     return None

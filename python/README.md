@@ -87,8 +87,8 @@ candidates) and runs one LLL reduction per candidate.
 `m` is the lattice size: `2*m` polynomials of degree `2*m - 1`. `None` picks it once for the
 whole rung with `choose_m`: the smallest `m` with `theta(m) = (m-1)/(2(2m-1)) >= log(X)/log(n) + 0.02`
 (0.167, 0.200, 0.214, 0.222 for `m = 2..5`, tending to 0.25). The `x_bound` must sit below
-`N**(1/4)`; `ladder_cut` picks the rung so that it does. Tiny inputs (like 121) return `None`
-from `ladder_cut` and are better served by `ladder`.
+`N**(1/4)`; `ladder_cut` picks the rung so that it does. Tiny inputs (like 121) fall back to
+the plain `ladder` walk, whose lattice constants do not fit below `isqrt(n) <= 10_000`.
 
 ### What it costs
 
