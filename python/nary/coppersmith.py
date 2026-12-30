@@ -251,7 +251,13 @@ def ladder_cut(n, margin=0, m=None, smooth=False, progress=False):
     ``smooth=True`` picks a smooth modulus ``r`` in place of ``10**k`` (fewer candidates,
     ``phi(r)``), and falls back to the rung path when the lattice misses.
     ``progress=True`` shows a tqdm bar over the candidates when tqdm is installed.
+    The default call runs in Rust when the backend is built (``python -m nary.build``).
     """
+    if margin == 0 and m is None and not smooth and not progress:
+        from . import _rust
+
+        if _rust.available() and 0 <= n < (1 << 64):
+            return _rust.ladder_cut(n)
     f = _ladder_cut(n, margin, m, smooth, progress)
     if f is None and smooth:
         f = _ladder_cut(n, margin, m, False, progress)

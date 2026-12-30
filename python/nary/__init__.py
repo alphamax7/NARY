@@ -10,8 +10,10 @@ always holds ``4 * 10**(width - 1)`` nodes, the number of units modulo ``10**wid
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
+from . import _rust
 from ._progress import bar
 
 __all__ = [
@@ -22,6 +24,9 @@ __all__ = [
     "grow",
     "isqrt",
     "ladder",
+    "ladder_stream",
+    "ladder_wheel",
+    "lehman",
     "rung_size",
 ]
 
@@ -167,8 +172,11 @@ def ladder(n: int, progress: bool = False) -> Factor | None:
     ``4 * 10**(d - 1)`` nodes for a factor of ``d`` digits.
 
     ``progress=True`` shows a tqdm bar per rung when tqdm is installed; without tqdm the
-    flag does nothing.
+    flag does nothing.  With the Rust backend built (``python -m nary.build``) the walk
+    runs in Rust; the pure-Python code is the fallback.
     """
+    if not progress and _rust.available() and 0 <= n < (1 << 64):
+        return _rust.ladder(n)
     if n < 4:
         return None
     if n % 2 == 0:
@@ -192,3 +200,139 @@ def ladder(n: int, progress: bool = False) -> Factor | None:
             return None
         rung = _next_rung(n, rung)
         width += 1
+
+
+def ladder_stream(n: int) -> Factor | None:
+    """The same walk as :func:`ladder` with O(1) memory: rung ``k`` is the ascending list
+    of units modulo ``10**k``, so the candidates are enumerated in place.
+
+    Runs in Rust when the backend is built; the pure-Python fallback is below.
+    """
+    if _rust.available() and 0 <= n < (1 << 64):
+        return _rust.ladder_stream(n)
+    if n < 4:
+        return None
+    if n % 2 == 0:
+        return Factor(a=2, b=n // 2, width=1, tested=1)
+    if n % 5 == 0 and n % 3 != 0:
+        q = n // 5
+        return Factor(a=5, b=q, width=1, tested=1) if q >= 2 else None
+    limit = isqrt(n)
+    tested = 0
+    width = 1
+    p10 = 10
+    while True:
+        for a in range(1, p10):
+            if a % 2 != 0 and a % 5 != 0:
+                tested += 1
+                if a > 1 and a <= limit and n % a == 0:
+                    return Factor(a=a, b=n // a, width=width, tested=tested)
+        if p10 > limit:
+            return None
+        p10 *= 10
+        width += 1
+
+
+def ladder_wheel(n: int, wheel: int = 30030) -> Factor | None:
+    """Like :func:`ladder_stream`, but only numbers coprime to ``wheel`` are tested.
+
+    ``wheel`` must be a multiple of 30 (30, 210, 30030); anything else falls back to
+    :func:`ladder_stream`.  The wheel's own primes are trial-divided first.
+    """
+    if _rust.available() and 0 <= n < (1 << 64):
+        return _rust.ladder_wheel(n, wheel)
+    if wheel < 30 or wheel % 30 != 0:
+        return ladder_stream(n)
+    if n < 4:
+        return None
+    if n % 2 == 0:
+        return Factor(a=2, b=n // 2, width=1, tested=1)
+    if n % 5 == 0 and n % 3 != 0:
+        q = n // 5
+        return Factor(a=5, b=q, width=1, tested=1) if q >= 2 else None
+    w = wheel
+    while w % 2 == 0:
+        w //= 2
+    p = 3
+    while p * p <= w:
+        if w % p == 0:
+            if n % p == 0:
+                return None if p == n else Factor(a=p, b=n // p, width=1, tested=1)
+            while w % p == 0:
+                w //= p
+        p += 2
+    if w > 1 and n % w == 0:
+        return None if w == n else Factor(a=w, b=n // w, width=1, tested=1)
+    limit = isqrt(n)
+    residues = [u for u in range(1, wheel) if math.gcd(u, wheel) == 1]
+    tested = 0
+    width = 1
+    p10 = 10
+    while True:
+        block = 0
+        while block < p10:
+            for r in residues:
+                a = block + r
+                if a >= p10:
+                    continue
+                tested += 1
+                if a > 1 and a <= limit and n % a == 0:
+                    return Factor(a=a, b=n // a, width=width, tested=tested)
+            block += wheel
+        if p10 > limit:
+            return None
+        p10 *= 10
+        width += 1
+
+
+_SIEVE_PRIMES = (3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73)
+_QR = {p: {(y * y) % p for y in range(p)} for p in _SIEVE_PRIMES}
+
+
+def _icbrt(n: int) -> int:
+    """Floor of the cube root of ``n``."""
+    c = round(n ** (1 / 3))
+    while (c + 1) ** 3 <= n:
+        c += 1
+    while c > 0 and c ** 3 > n:
+        c -= 1
+    return c
+
+
+def lehman(n: int) -> Factor | None:
+    """Deterministic ``O(n^(1/3))`` factoring (Lehman) with a 20-prime quadratic-residue
+    sieve on ``a^2 - 4kn``; ``width`` is 0 (not a ladder rung).
+
+    Runs in Rust when the backend is built; the pure-Python fallback is below.
+    """
+    if _rust.available() and 0 <= n < (1 << 64):
+        return _rust.lehman(n)
+    if n < 4:
+        return None
+    if n % 2 == 0:
+        return Factor(a=2, b=n // 2, width=0, tested=1)
+    c = _icbrt(n)
+    ceil_c = c if c ** 3 == n else c + 1
+    tested = 0
+    for p in range(3, c + 1, 2):
+        tested += 1
+        if n % p == 0:
+            return Factor(a=p, b=n // p, width=0, tested=tested)
+    n6 = n ** (1 / 6)
+    for k in range(1, ceil_c + 1):
+        kn4 = 4 * k * n
+        s = isqrt(kn4)
+        a0 = s if s * s == kn4 else s + 1
+        span = int(n6 / (4 * math.sqrt(k))) + 1
+        for a in range(a0, a0 + span + 1):
+            d = a * a - kn4
+            if any(d % p not in _QR[p] for p in _SIEVE_PRIMES):
+                continue
+            tested += 1
+            b = isqrt(d)
+            if b * b == d:
+                g = math.gcd(a + b, n)
+                if 1 < g < n:
+                    lo, hi = (g, n // g) if g <= n // g else (n // g, g)
+                    return Factor(a=lo, b=hi, width=0, tested=tested)
+    return None

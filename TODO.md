@@ -48,6 +48,9 @@ incremental and integer LLL, ≈ 1.7·10^4 after.
 14. **Benchmark `c_node` in Rust** — 53 ns per ladder node (`rustc -O`, 848-node walk
     repeated 20 000 times).
 15. **Literature note** — README "Related work": Pollard–Strassen, Hittmeir, Harvey.
+17. **Python backend is Rust** — `src/ffi.rs` (cdylib C ABI) + `python/nary/_rust.py` (ctypes):
+    `ladder`, `ladder_stream`, `ladder_wheel`, `lehman`, `ladder_cut` run in Rust when
+    `python -m nary.build` has been run; pure-Python fallbacks otherwise.
 16. **Rust port of LLL and Coppersmith** — `src/lattice.rs`: `BigInt` (Knuth division),
     integer `lll`, `coppersmith_lsb`, `choose_m`, `ladder_cut`; results match the Python
     (`coppersmith_lsb(1009*1013, 9, 100, 11, 3) == Some(1009)`, `ladder_cut(1009*1013)`

@@ -10,6 +10,7 @@
 //! node survives the congruence, so the ladder eliminates nothing: rung `width` always
 //! holds `4 * 10^(width - 1)` nodes, the number of units modulo `10^width`.
 
+pub mod ffi;
 pub mod lattice;
 
 /// The digits a factor coprime to 10 can end in.

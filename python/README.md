@@ -13,6 +13,31 @@ pip install .
 
 Or use the package in place: run Python from `python/`, or add `python/` to `PYTHONPATH`.
 
+## Rust backend
+
+The heavy loops run in the Rust crate in the repository root, loaded as a cdylib with
+`ctypes` (stdlib, no dependency).  Build it once:
+
+```sh
+python -m nary.build        # cargo build --release, copies the cdylib next to nary/
+```
+
+`nary._rust` then loads `nary/libnary.so` (`libnary.dylib` on macOS, `nary.dll` on
+Windows) — or `$NARY_LIB` if set — and these functions call Rust:
+
+| Python | Rust |
+|---|---|
+| `nary.ladder(n)` | `nary_ladder` (the `ladder` walk) |
+| `nary.ladder_stream(n)` | `nary_ladder_stream` |
+| `nary.ladder_wheel(n, wheel)` | `nary_ladder_wheel` |
+| `nary.lehman(n)` | `nary_lehman` |
+| `nary.coppersmith.ladder_cut(n)` (default arguments) | `nary_ladder_cut` |
+
+Without the library every one of them falls back to the pure-Python code, and the answers
+are identical either way (`tests/test_rust_backend.py` checks this when the library exists
+and is skipped when it does not).  `ladder(..., progress=True)` and the non-default
+`ladder_cut(margin, m, smooth)` arguments stay in Python.
+
 ## Quick start
 
 ```python
