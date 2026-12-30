@@ -1,0 +1,206 @@
+"""Ladder + Coppersmith: stop the digit ladder at half the digits and let a lattice finish.
+
+Coppersmith's least-significant-bit theorem says that for an ``n``-bit ``N = p*q``,
+knowing ``p mod r`` for any ``r >= 2**(n/4)`` lets you factor ``N`` in time polynomial
+in ``log N``.  That is half the digits of the smaller factor, so the ladder only has to
+reach rung ``k = ceil(d/2)`` (``d`` = digits of ``isqrt(n)``): about ``4 * 10**(k-1)``
+candidates instead of ``4 * 10**(d-1)``, the square root of the work.
+
+Each candidate ``p0 = a_k`` gives ``p = p0 + r*x`` with ``0 <= x < X`` and
+``X <= N**(1/4)``.  With ``f(x) = x + p0 * r**-1 (mod N)`` the true ``x`` is a root of
+``f`` modulo ``p``, so Howgrave-Graham's univariate method applies: build the lattice of
+the polynomials ``N**(m-i) * f**i`` and ``x**i * f**m``, LLL-reduce, and take the gcd of
+the two shortest vectors.
+"""
+
+from __future__ import annotations
+
+from fractions import Fraction
+from math import comb
+
+__all__ = ["coppersmith_lsb", "ladder_cut", "lll"]
+
+
+# --------------------------------------------------------------------------- LLL
+
+
+def _dot(u, v):
+    return sum(a * b for a, b in zip(u, v))
+
+
+def lll(basis, delta=Fraction(3, 4)):
+    """LLL-reduce an integer row basis (classical algorithm, exact arithmetic).
+
+    Returns the reduced rows as new integer lists.
+    """
+    b = [list(map(int, row)) for row in basis]
+    n = len(b)
+    width = len(b[0])
+
+    bs = [[Fraction(0)] * width for _ in range(n)]
+    mu = [[Fraction(0)] * n for _ in range(n)]
+
+    def gram_schmidt(i):
+        v = [Fraction(x) for x in b[i]]
+        for j in range(i):
+            den = _dot(bs[j], bs[j])
+            if den == 0:
+                raise ValueError("lll: basis rows must be linearly independent")
+            mu[i][j] = _dot(b[i], bs[j]) / den
+            v = [v[t] - mu[i][j] * bs[j][t] for t in range(width)]
+        mu[i][i] = Fraction(1)
+        bs[i] = v
+
+    for i in range(n):
+        gram_schmidt(i)
+
+    k = 1
+    while k < n:
+        for j in range(k - 1, -1, -1):
+            if abs(mu[k][j]) > Fraction(1, 2):
+                q = round(mu[k][j])
+                b[k] = [b[k][t] - q * b[j][t] for t in range(width)]
+                for t in range(j + 1):
+                    mu[k][t] -= q * mu[j][t]
+        if _dot(bs[k], bs[k]) >= (delta - mu[k][k - 1] ** 2) * _dot(bs[k - 1], bs[k - 1]):
+            k += 1
+        else:
+            b[k], b[k - 1] = b[k - 1], b[k]
+            for i in range(k - 1, n):
+                gram_schmidt(i)
+            k = max(k - 1, 1)
+    return b
+
+
+# ------------------------------------------------------------------ polynomials
+
+
+def _poly_trim(p):
+    while len(p) > 1 and p[-1] == 0:
+        p.pop()
+    return p
+
+
+def _poly_gcd(a, b):
+    """Monic gcd of two polynomials over Q (coefficients low degree first)."""
+    a = _poly_trim([Fraction(x) for x in a])
+    b = _poly_trim([Fraction(x) for x in b])
+    while not (len(b) == 1 and b[0] == 0):
+        while len(a) >= len(b) and not (len(a) == 1 and a[0] == 0):
+            shift = len(a) - len(b)
+            factor = a[-1] / b[-1]
+            for i in range(len(b)):
+                a[shift + i] -= factor * b[i]
+            _poly_trim(a)
+        a, b = b, a
+    if a[-1] != 0:
+        lead = a[-1]
+        a = [c / lead for c in a]
+    return a
+
+
+# ------------------------------------------------------------------ Coppersmith
+
+
+def coppersmith_lsb(n, p0, r, x_bound, m=None):
+    """Find a divisor ``d`` of ``n`` with ``d == p0 (mod r)`` and ``0 <= (d - p0)/r < x_bound``.
+
+    Returns ``d`` or ``None``. Needs ``gcd(r, n) == 1`` and ``x_bound`` inside the
+    Coppersmith bound (about ``N**(1/4)`` for a balanced semiprime).  ``m`` sets the
+    lattice size (2*m polynomials, degree ``2*m - 1``); ``None`` tries 3, then 5.
+    """
+    if m is not None:
+        return _coppersmith_lsb(n, p0, r, x_bound, m)
+    for mm in (3, 5):
+        d = _coppersmith_lsb(n, p0, r, x_bound, mm)
+        if d is not None:
+            return d
+    return None
+
+
+def _coppersmith_lsb(n, p0, r, x_bound, m):
+    if x_bound < 1:
+        return None
+    c = (p0 * pow(r, -1, n)) % n
+    # f(x) = x + c has the root x0 modulo p, where p = p0 + r*x0 divides n.
+    dim = 2 * m
+    rows = []
+    for i in range(m):
+        row = [0] * dim
+        ni = n ** (m - i)
+        for k in range(i + 1):
+            row[k] = ni * comb(i, k) * c ** (i - k) * x_bound ** k
+        rows.append(row)
+    for i in range(m):
+        row = [0] * dim
+        for k in range(m + 1):
+            row[i + k] = comb(m, k) * c ** (m - k) * x_bound ** (i + k)
+        rows.append(row)
+
+    basis = lll(rows)
+    polys = [[Fraction(row[k], x_bound ** k) for k in range(dim)] for row in basis[:2]]
+    g = _poly_gcd(polys[0], polys[1])
+    if len(g) != 2 or g[1] == 0:
+        return None
+    root = -g[0] / g[1]
+    if root.denominator != 1:
+        return None
+    d = p0 + r * root.numerator
+    if 1 < d < n and n % d == 0:
+        return d
+    return None
+
+
+# ---------------------------------------------------------------------- ladder
+
+
+def _rung1(n):
+    from . import Rung
+
+    inv10 = {1: 1, 3: 7, 7: 3, 9: 9}
+    n1 = n % 10
+    return [Rung(width=1, a=d, b=(n1 * inv10[d]) % 10) for d in (1, 3, 7, 9)]
+
+
+def ladder_cut(n, margin=0, m=None):
+    """Factor ``n`` by walking the ladder to rung ``ceil(d/2) + margin`` and finishing with
+    Coppersmith.
+
+    ``d`` is the digit count of ``isqrt(n)``.  The walk builds ``4 * 10**(k-1)`` candidates
+    at rung ``k`` and runs one lattice reduction per candidate, so the work is about
+    ``10**(d/2)`` instead of ``10**d``.  Returns the factor pair, or ``None``.
+    """
+    from . import Factor, child, isqrt
+
+    if n < 4:
+        return None
+    if n % 2 == 0:
+        return Factor(a=2, b=n // 2, width=1, tested=1)
+    if n % 5 == 0 and n % 3 != 0:
+        q = n // 5
+        if q < 2:
+            return None
+        return Factor(a=5, b=q, width=1, tested=1)
+
+    limit = isqrt(n)
+    digits = len(str(limit))
+    k = (digits + 1) // 2 + margin
+
+    rung = _rung1(n)
+    width = 1
+    while width < k:
+        rung = [child(n, node, x) for x in range(10) for node in rung]
+        width += 1
+
+    r = 10 ** k
+    x_bound = limit // r + 1
+    tested = 0
+    for node in rung:
+        tested += 1
+        if node.a > 1 and node.a <= limit and n % node.a == 0:
+            return Factor(a=node.a, b=n // node.a, width=width, tested=tested)
+        d = coppersmith_lsb(n, node.a, r, x_bound, m=m)
+        if d is not None:
+            a, b = (d, n // d) if d <= n // d else (n // d, d)
+            return Factor(a=a, b=b, width=width, tested=tested)
+    return None

@@ -1,0 +1,89 @@
+"""Tests for the LLL reduction, the Coppersmith small-root step, and ladder_cut."""
+
+from __future__ import annotations
+
+import unittest
+from fractions import Fraction
+
+from nary import Factor, ladder
+from nary.coppersmith import coppersmith_lsb, ladder_cut, lll
+
+
+def _reduced(basis, delta=Fraction(3, 4)):
+    """True when the basis satisfies the LLL size and Lovász conditions."""
+    n = len(basis)
+    bs = []
+    mu = [[Fraction(0)] * n for _ in range(n)]
+    for i in range(n):
+        v = [Fraction(x) for x in basis[i]]
+        for j in range(i):
+            num = sum(Fraction(basis[i][t]) * bs[j][t] for t in range(len(v)))
+            den = sum(x * x for x in bs[j])
+            mu[i][j] = num / den
+            v = [v[t] - mu[i][j] * bs[j][t] for t in range(len(v))]
+        bs.append(v)
+    for i in range(n):
+        for j in range(i):
+            if abs(mu[i][j]) > Fraction(1, 2):
+                return False
+    for k in range(1, n):
+        if sum(x * x for x in bs[k]) < (delta - mu[k][k - 1] ** 2) * sum(x * x for x in bs[k - 1]):
+            return False
+    return True
+
+
+class LllTests(unittest.TestCase):
+    def test_reduces_a_small_basis(self) -> None:
+        basis = [[1, 1, 1], [1, 0, 2], [0, 1, 1]]
+        self.assertTrue(_reduced(lll(basis)))
+        self.assertEqual(lll(basis)[0], [-1, 0, 0])
+
+    def test_finds_a_short_vector(self) -> None:
+        basis = [[10, 0, 0], [0, 10, 0], [7, 3, 1]]
+        reduced = lll(basis)
+        self.assertTrue(_reduced(reduced))
+        self.assertEqual(sum(x * x for x in reduced[0]), 11)
+
+    def test_dependent_basis_is_refused(self) -> None:
+        with self.assertRaises(ValueError):
+            lll([[10, 0, 0], [0, 10, 0], [7, 3, 0]])
+
+
+class CoppersmithTests(unittest.TestCase):
+    def test_finds_the_factor_from_half_its_digits(self) -> None:
+        n = 1009 * 1013
+        # p = 1009 = 9 + 100*10, so p0 = 9, r = 100, x = 10 < 11.
+        self.assertEqual(coppersmith_lsb(n, 9, 100, 11, m=3), 1009)
+
+    def test_wrong_residue_returns_none(self) -> None:
+        n = 1009 * 1013
+        self.assertIsNone(coppersmith_lsb(n, 11, 100, 11, m=3))
+
+    def test_ladder_cut_factors_a_semiprime(self) -> None:
+        n = 1009 * 1013
+        f = ladder_cut(n, m=3)
+        self.assertEqual((f.a, f.b), (1009, 1013))
+        self.assertEqual(f.a * f.b, n)
+
+    def test_ladder_cut_uses_the_square_root_of_the_work(self) -> None:
+        n = 1009 * 1013
+        full = ladder(n)
+        cut = ladder_cut(n, m=3)
+        self.assertEqual((full.a, full.b), (cut.a, cut.b))
+        # The full ladder walks to rung 4 (1009 has 4 digits); the cut stops at rung 2.
+        self.assertEqual(full.width, 4)
+        self.assertEqual(cut.width, 2)
+        self.assertLess(cut.tested * 10, full.tested)
+
+    def test_small_inputs_agree_with_ladder(self) -> None:
+        for n in (91, 143, 49, 10007 * 10009):
+            cut = ladder_cut(n, m=3)
+            ref = ladder(n)
+            self.assertEqual((cut.a, cut.b), (ref.a, ref.b), n)
+
+    def test_prime_returns_none(self) -> None:
+        self.assertIsNone(ladder_cut(101, m=3))
+
+
+if __name__ == "__main__":
+    unittest.main()

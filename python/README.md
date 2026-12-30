@@ -61,6 +61,32 @@ assert len(rung2) == 40
 assert all(nary.consistent(n, node) for node in rung2)
 ```
 
+## Ladder + Coppersmith
+
+`nary.coppersmith` stops the ladder at half the digits and finishes with a lattice
+(Coppersmith's least-significant-bit theorem: knowing `p mod r` with `r >= N**(1/4)` lets you
+factor `N` in polynomial time).
+
+```python
+from nary.coppersmith import ladder_cut
+
+f = ladder_cut(1009 * 1013)     # Factor(a=1009, b=1013, width=2, tested=4)
+```
+
+`ladder(1009*1013)` walks to rung 4 and tests 848 nodes; `ladder_cut` stops at rung 2 (4
+candidates) and runs one LLL reduction per candidate.
+
+| Item | What it does |
+|---|---|
+| `ladder_cut(n, margin=0, m=None)` | Ladder to rung `ceil(d/2)` (`d` = digits of `isqrt(n)`), then Coppersmith per candidate |
+| `coppersmith_lsb(n, p0, r, x_bound, m=None)` | Divisor `d` of `n` with `d == p0 (mod r)` and `(d - p0)/r < x_bound` |
+| `lll(basis)` | Exact LLL reduction of an integer row basis (pure Python, `Fraction`) |
+
+`m` is the lattice size: `2*m` polynomials of degree `2*m - 1`; `None` tries `m = 3` then 5.
+The `x_bound` must sit below `N**(1/4)`; `ladder_cut` picks the rung so that it does.
+The method needs `n` big enough for the lattice constants to fit, so tiny inputs (like 121)
+return `None` from `ladder_cut` and are better served by `ladder`.
+
 ## Test
 
 ```sh
