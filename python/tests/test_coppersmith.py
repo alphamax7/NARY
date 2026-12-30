@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import random
 import unittest
 from fractions import Fraction
 
@@ -44,6 +45,13 @@ class LllTests(unittest.TestCase):
         reduced = lll(basis)
         self.assertTrue(_reduced(reduced))
         self.assertEqual(sum(x * x for x in reduced[0]), 11)
+
+    def test_lll_on_random_bases(self) -> None:
+        rng = random.Random(0)
+        for _ in range(20):
+            n = rng.choice([3, 4, 5])
+            basis = [[rng.randint(-500, 500) for _ in range(n)] for _ in range(n)]
+            self.assertTrue(_reduced(lll(basis)))
 
     def test_dependent_basis_is_refused(self) -> None:
         with self.assertRaises(ValueError):

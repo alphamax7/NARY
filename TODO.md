@@ -36,8 +36,6 @@ Measured in this repo (Python): `c_node ≈ 1 µs`, `c_LLL(m=3) ≈ 0.05 s`, so
 ## Remaining
 
 
-- **Incremental LLL update** — `lll()` recomputes Gram–Schmidt for all rows `i >= k-1` after
-  each swap; the textbook update is O(n) per swap.
 - **Pollard–Strassen** — the deterministic `N^(1/4+o(1))` method that is the better answer
   to "deterministic factoring" than ladder + Coppersmith.
 - **Literature note** — Hittmeir `N^(2/9+o(1))`, Harvey `O(N^(1/5) log^(16/5) N)`: the

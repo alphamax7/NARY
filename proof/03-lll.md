@@ -99,9 +99,26 @@ length of the shortest nonzero lattice vector. The same constant bounds `‖b_i�
 
 - The Gram–Schmidt vectors and `μ_{i,j}` are kept as `Fraction`, so every test is exact; the
   entries of the basis stay integers (`b_k ← b_k − q·b_j` with `q = round(μ_{k,j})`).
-- After a swap, the Gram–Schmidt rows from `k−1` to `n−1` are recomputed, because `b*_i`
-  for `i ≥ k` depends on the swapped rows.
+- After a swap the Gram–Schmidt data is updated in `O(n)`, not recomputed.  With
+  `u = μ_{k,k−1}` and `B = B_k + u²·B_{k−1}` (where `B_i = ‖b*_i‖²`):
+
+  $$
+  \mu_{k,k-1} \leftarrow \frac{u\,B_{k-1}}{B},\qquad
+  B_{k-1} \leftarrow B,\qquad
+  B_k \leftarrow \frac{B_{k-1}^{\text{old}}\,B_k^{\text{old}}}{B},
+  $$
+
+  the entries `μ_{k,j}, μ_{k−1,j}` are exchanged for `j < k−1`, and for every `i > k`
+
+  $$
+  t \leftarrow \mu_{i,k},\qquad
+  \mu_{i,k} \leftarrow \mu_{i,k-1} - u\,t,\qquad
+  \mu_{i,k-1} \leftarrow t + \mu_{k,k-1}\,\mu_{i,k}.
+  $$
+
+  These are the textbook exchange formulas; the `B` and `μ` they produce are the
+  Gram–Schmidt data of the swapped basis (verified by the `_reduced` test on random bases).
 - `μ_{i,i}` is set to `1`, so the size-reduction update `μ_{k,t} ← μ_{k,t} − q·μ_{j,t}`
   handles `t = j` correctly.
-- A basis with linearly dependent rows makes a Gram–Schmidt denominator zero; the code
-  raises `ValueError` instead of dividing.
+- A basis with linearly dependent rows has `B_i = 0` for some `i`; the code raises
+  `ValueError` instead of dividing.

@@ -32,14 +32,18 @@ def _dot(u, v):
 def lll(basis, delta=Fraction(3, 4)):
     """LLL-reduce an integer row basis (classical algorithm, exact arithmetic).
 
-    Returns the reduced rows as new integer lists.
+    Returns the reduced rows as new integer lists.  The Gram-Schmidt data is updated
+    incrementally: a size reduction touches one row of ``mu``, and a swap is O(n) — the
+    textbook exchange formulas — instead of recomputing Gram-Schmidt for every row.
     """
     b = [list(map(int, row)) for row in basis]
     n = len(b)
     width = len(b[0])
 
-    bs = [[Fraction(0)] * width for _ in range(n)]
+    # B[i] = ||b*_i||^2, mu[i][j] = <b_i, b*_j> / B[j], mu[i][i] = 1.
+    B = [Fraction(0)] * n
     mu = [[Fraction(0)] * n for _ in range(n)]
+    bs = [[Fraction(0)] * width for _ in range(n)]
 
     def gram_schmidt(i):
         v = [Fraction(x) for x in b[i]]
@@ -51,6 +55,9 @@ def lll(basis, delta=Fraction(3, 4)):
             v = [v[t] - mu[i][j] * bs[j][t] for t in range(width)]
         mu[i][i] = Fraction(1)
         bs[i] = v
+        B[i] = _dot(v, v)
+        if B[i] == 0:
+            raise ValueError("lll: basis rows must be linearly independent")
 
     for i in range(n):
         gram_schmidt(i)
@@ -63,13 +70,24 @@ def lll(basis, delta=Fraction(3, 4)):
                 b[k] = [b[k][t] - q * b[j][t] for t in range(width)]
                 for t in range(j + 1):
                     mu[k][t] -= q * mu[j][t]
-        if _dot(bs[k], bs[k]) >= (delta - mu[k][k - 1] ** 2) * _dot(bs[k - 1], bs[k - 1]):
+        if B[k] >= (delta - mu[k][k - 1] ** 2) * B[k - 1]:
             k += 1
-        else:
-            b[k], b[k - 1] = b[k - 1], b[k]
-            for i in range(k - 1, n):
-                gram_schmidt(i)
-            k = max(k - 1, 1)
+            continue
+        # Exchange b[k-1] and b[k]: update mu and B in O(n).
+        u = mu[k][k - 1]
+        Bk, Bkm1 = B[k], B[k - 1]
+        b[k], b[k - 1] = b[k - 1], b[k]
+        for j in range(k - 1):
+            mu[k][j], mu[k - 1][j] = mu[k - 1][j], mu[k][j]
+        newB = Bk + u * u * Bkm1
+        mu[k][k - 1] = u * Bkm1 / newB
+        B[k - 1] = newB
+        B[k] = Bk * Bkm1 / newB
+        for i in range(k + 1, n):
+            t = mu[i][k]
+            mu[i][k] = mu[i][k - 1] - u * t
+            mu[i][k - 1] = t + mu[k][k - 1] * mu[i][k]
+        k = max(k - 1, 1)
     return b
 
 
