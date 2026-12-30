@@ -360,9 +360,9 @@ fn icbrt(n: u64) -> u64 {
 /// Deterministic factoring in `O(n^(1/3) log n)`: Lehman's algorithm with a small-prime sieve.
 ///
 /// Trial-divide to `floor(cbrt(n))`, then for `k = 1..=ceil(cbrt(n))` and `a` in
-/// `[2*sqrt(kn), 2*sqrt(kn) + n^(1/4)/(4*sqrt(k))]`, a factor of `n` appears when
-/// `a^2 - 4kn` is a square `b^2`, and then `gcd(a + b, n)` is a nontrivial factor.
-/// A prime `p` filters each `a`: `a^2 - 4kn` must be a quadratic residue mod `p`.
+/// `[2*sqrt(kn), 2*sqrt(kn) + n^(1/6)/(4*sqrt(k))]` (proof/06, Theorem 6.1), a factor of
+/// `n` appears when `a^2 - 4kn` is a square `b^2`, and then `gcd(a + b, n)` is a nontrivial
+/// factor.  A prime `p` filters each `a`: `a^2 - 4kn` must be a quadratic residue mod `p`.
 /// `k` is never skipped — `a^2 - b^2 = (a-b)(a+b)` hits every residue mod an odd prime.
 ///
 /// `width` in the result is 0 (not a ladder rung); `tested` counts the trial-division
@@ -385,7 +385,7 @@ pub fn lehman(n: u64) -> Option<Factor> {
         }
         p += 2;
     }
-    let n4 = (n as f64).sqrt().sqrt();
+    let n6 = (n as f64).powf(1.0 / 6.0);
     let tables: Vec<(u64, Vec<bool>)> = SIEVE_PRIMES
         .iter()
         .map(|&pr| {
@@ -400,7 +400,7 @@ pub fn lehman(n: u64) -> Option<Factor> {
         let kn4: u128 = 4 * k as u128 * n as u128;
         let s = isqrt_u128(kn4);
         let a_start = if s * s == kn4 { s } else { s + 1 };
-        let span = (n4 / (4.0 * (k as f64).sqrt())) as u128 + 1;
+        let span = (n6 / (4.0 * (k as f64).sqrt())) as u128 + 1;
         let a_end = a_start + span;
         for a in a_start..=a_end {
             let d = a * a - kn4;
@@ -624,6 +624,10 @@ mod tests {
         let n = 3_000_017u64 * 3_000_019;
         let f = lehman(n).unwrap();
         assert_eq!(f.a * f.b, n);
+        // A factor just above cbrt(n): the worst case for Lehman's window.
+        let m = 1_000_003u64 * 1_000_000_000_039;
+        let g = lehman(m).unwrap();
+        assert_eq!((g.a, g.b), (1_000_003, 1_000_000_000_039));
     }
 
     #[test]
@@ -647,4 +651,5 @@ mod tests {
         assert!(consistent(n, kid));
     }
 }
+
 

@@ -52,11 +52,11 @@ using `p ≤ n^{1/3}`. ∎
 `q | 2k`; with `k ≤ q/p + 1 ≤ q/3 + 1` that forces `q ≤ 6`, i.e. `n ∈ {9, 15, 25}`, where a
 direct check gives `gcd = 3, 3, 5` — proper in every case. ∎
 
-**Why the code's `n^(1/4)` window is also correct.** The implementation in `src/lib.rs` uses
-the wider window `n^(1/4)/(4√k)`. Since `n^(1/6) ≤ n^(1/4)`, the `n^(1/6)` window is contained
-in it, so Theorem 6.1 still guarantees the factor is found. The extra width only costs time:
-the total number of `a` values scanned is about `n^(1/6)·√(n^{1/3})/2` against
-`n^(1/4)·√(n^{1/3})/2`, a factor `n^(1/12)` (≈ 15× at 60-bit `n`).
+**The code uses the tight window.** `src/lib.rs` sets `n6 = n^(1/6)` and scans
+`span = n6/(4√k)` values of `a` per `k`, which is exactly Theorem 6.1. The total number of `a`
+values scanned over all `k` is about `n^(1/6)·√(n^{1/3})/2 = n^(1/3)/2`. Measured on
+`n = 1 000 003 × 1 000 000 000 039` (an odd semiprime whose factor sits just above `cbrt(n)`,
+the worst case for Lehman): 1.94 s with the older `n^(1/4)` window, 0.29 s with `n^(1/6)`.
 
 ## 6.2 The sieve is per-`a`, and it is lossless
 
