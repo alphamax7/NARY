@@ -1,0 +1,32 @@
+"""``python -m nary N``: factor one number with the digit ladder."""
+
+from __future__ import annotations
+
+import sys
+
+from . import ladder
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = list(sys.argv[1:] if argv is None else argv)
+    if len(args) != 1:
+        print("usage: nary N", file=sys.stderr)
+        return 2
+    try:
+        n = int(args[0])
+    except ValueError:
+        print(f"not an integer: {args[0]}", file=sys.stderr)
+        return 2
+    if n < 0:
+        print("N must be nonnegative", file=sys.stderr)
+        return 2
+    found = ladder(n)
+    if found is None:
+        print(f"{n} is prime")
+        return 0
+    print(f"{found.a} * {found.b} (rung {found.width}, {found.tested} nodes tested)")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

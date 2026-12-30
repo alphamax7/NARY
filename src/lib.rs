@@ -129,10 +129,12 @@ pub fn ladder(n: u64) -> Option<Factor> {
     if n % 2 == 0 {
         return Some(Factor { a: 2, b: n / 2, width: 1, tested: 1 });
     }
-    if n % 5 == 0 {
+    if n % 5 == 0 && n % 3 != 0 {
         let q = n / 5;
-        let (a, b) = if q < 5 { (q, 5) } else { (5, q) };
-        return Some(Factor { a, b, width: 1, tested: 1 });
+        if q < 2 {
+            return None;
+        }
+        return Some(Factor { a: 5, b: q, width: 1, tested: 1 });
     }
     let limit = isqrt(n);
     let n1 = n % 10;
@@ -215,9 +217,30 @@ mod tests {
     }
 
     #[test]
+    fn matches_trial_division_up_to_5000() {
+        for n in 4u64..5001 {
+            let mut want: Option<(u64, u64)> = None;
+            let mut d = 2;
+            while d * d <= n {
+                if n % d == 0 {
+                    want = Some((d, n / d));
+                    break;
+                }
+                d += 1;
+            }
+            match (ladder(n), want) {
+                (None, None) => {}
+                (Some(f), Some((a, b))) => assert_eq!((f.a, f.b), (a, b), "n = {n}"),
+                (got, expected) => panic!("n = {n}: got {got:?}, expected {expected:?}"),
+            }
+        }
+    }
+
+    #[test]
     fn primes_return_none() {
         assert!(ladder(2).is_none());
         assert!(ladder(3).is_none());
+        assert!(ladder(5).is_none());
         assert!(ladder(97).is_none());
         assert!(ladder(101).is_none());
         assert!(ladder(7919).is_none());
