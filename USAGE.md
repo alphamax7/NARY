@@ -34,9 +34,18 @@ cargo run --bin nary -- --method wheel --wheel 30 899
 Options: `-p/--progress`, `-m/--method ladder|stream|wheel|lehman|cut`, `--wheel W`
 (default 30030), `-h/--help`.  Exit code 2 on a usage error.
 
-`N` must fit in `u64` (up to 18446744073709551615, 20 digits); a larger number gets
-`too large for u64: ... the Rust ladder is u64-only`.  For bigger `N` use the Python
-package (`python -m nary --rho N`), which has arbitrary-precision integers.  Output is the same line the
+`N` must fit in `u64` (up to 18446744073709551615, 20 digits) for the ladder methods; a
+larger number gets `too large for u64: ... use --method big for the BigInt ladder`.
+`--method big` runs `lattice::ladder_big` on a `BigInt`:
+
+```sh
+cargo run --bin nary -- --method big 100900000000000000039351
+# 1009 * 100000000000000000039 (rung 4, 848 nodes tested)
+```
+
+It is the same walk (units mod 30030, after 3, 7, 11, 13), so it needs about `isqrt(n)`
+divisions — the CLI prints that number first.  For a fast factor of a big `N` use
+`python -m nary --rho N`.  Output is the same line the
 Python CLI prints: `a * b (rung w, t nodes tested)`.
 
 Without cargo:
@@ -102,6 +111,19 @@ alive (about 130 MB for a 7-digit factor). Kept for teaching and cross-checking.
 candidates through the 30030 wheel and computing `width` and `tested` in closed form
 (`walk_cost(a) = (digits(a), 4*(10^(w-1)-1)/9 + 4*(a/10) + pos)`), so its memory is flat
 (~11 MB peak, measured on a 9-digit factor) and a 9-digit factor takes ~0.07 s.
+
+### `lattice::ladder_big(&BigInt) -> Option<BigFactor>`
+
+The digit ladder on arbitrary-precision integers, for `n` above `u64`.  It streams the same
+30030 wheel with `n mod a` and reports `BigFactor { a, b, width, tested }`; `width` and
+`tested` come from the same closed form.  It returns `None` when `n` is prime, and also
+when the smaller factor is above `u64::MAX` (the search could not reach it anyway).
+
+```rust
+let n = nary::lattice::BigInt::from_decimal("100900000000000000039351").unwrap();
+let f = nary::lattice::ladder_big(&n).unwrap();
+assert_eq!(f.a.to_text(), "1009");
+```
 
 ### `ladder_stream(n: u64) -> Option<Factor>`
 

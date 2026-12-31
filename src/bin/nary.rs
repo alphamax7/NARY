@@ -10,6 +10,7 @@
 use std::io::Write;
 use std::time::{Duration, Instant};
 
+use nary::lattice::{ladder_big, BigInt};
 use nary::{ladder_stream, ladder_wheel, lattice, lehman};
 
 #[cfg(unix)]
@@ -78,12 +79,12 @@ Factor N with the least-significant-digit ladder.
 
 Options:
   -p, --progress     show a progress line on stderr (ladder method)
-  -m, --method M     ladder (default), stream, wheel, lehman or cut
+  -m, --method M     ladder (default), stream, wheel, lehman, cut or big (BigInt ladder)
       --wheel W      wheel modulus for --method wheel (default 30030, a multiple of 30)
   -h, --help         show this help
 ";
 
-const USAGE: &str = "usage: nary [--progress] [--method ladder|stream|wheel|lehman|cut] [--wheel W] N";
+const USAGE: &str = "usage: nary [--progress] [--method ladder|stream|wheel|lehman|cut|big] [--wheel W] N";
 
 /// The parsed command line.
 #[derive(Debug, PartialEq, Eq)]
@@ -91,7 +92,8 @@ struct Opts {
     progress: bool,
     method: String,
     wheel: u64,
-    n: u64,
+    /// The number as typed (the `big` method needs it beyond u64).
+    number: String,
 }
 
 /// Parse the arguments; `Err` is the message to print (``HELP`` handled by the caller).
@@ -126,24 +128,23 @@ fn parse(args: &[String]) -> Result<Opts, String> {
     if rest.len() != 1 {
         return Err(USAGE.to_string());
     }
-    let text = rest[0].trim();
-    let n: u64 = match text.parse() {
-        Ok(v) => v,
-        Err(_) => {
-            // A plain run of digits that overflows u64 gets its own message: the crate is
-            // u64-only, and "not an integer" would be misleading.
-            if !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit()) {
-                return Err(format!(
-                    "too large for u64: {} (max {}, {} digits); the Rust ladder is u64-only",
-                    text,
-                    u64::MAX,
-                    text.len()
-                ));
-            }
-            return Err(format!("not an integer: {}", rest[0]));
-        }
-    };
-    Ok(Opts { progress, method, wheel, n })
+    let text = rest[0].trim().to_string();
+    if text.is_empty() || !text.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(format!("not an integer: {}", rest[0]));
+    }
+    Ok(Opts { progress, method, wheel, number: text })
+}
+
+/// The number as a `u64`, or the message to print.
+fn as_u64(number: &str) -> Result<u64, String> {
+    number.parse().map_err(|_| {
+        format!(
+            "too large for u64: {} (max {}, {} digits); use --method big for the BigInt ladder",
+            number,
+            u64::MAX,
+            number.len()
+        )
+    })
 }
 
 fn main() {
@@ -159,7 +160,39 @@ fn main() {
             std::process::exit(2);
         }
     };
-    let n = opts.n;
+    if opts.method == "big" {
+        let big = match BigInt::from_decimal(&opts.number) {
+            Some(v) => v,
+            None => {
+                eprintln!("not an integer: {}", opts.number);
+                std::process::exit(2);
+            }
+        };
+        if opts.number.len() > 12 {
+            eprintln!(
+                "note: the big ladder needs about isqrt(n) = {} divisions; use the Python --rho for a fast factor",
+                nary::lattice::isqrt_big(&big).to_text()
+            );
+        }
+        match ladder_big(&big) {
+            Some(f) => println!(
+                "{} * {} (rung {}, {} nodes tested)",
+                f.a.to_text(),
+                f.b.to_text(),
+                f.width,
+                f.tested
+            ),
+            None => println!("{} is prime", opts.number),
+        }
+        return;
+    }
+    let n = match as_u64(&opts.number) {
+        Ok(v) => v,
+        Err(msg) => {
+            eprintln!("{msg}");
+            std::process::exit(2);
+        }
+    };
     if n < 4 {
         println!("{n} has no factor pair (n < 4)");
         return;
@@ -205,26 +238,30 @@ mod tests {
     #[test]
     fn parses_the_plain_form() {
         let o = parse(&a(&["889"])).unwrap();
-        assert_eq!(o, Opts { progress: false, method: "ladder".into(), wheel: 30030, n: 889 });
+        assert_eq!(o, Opts { progress: false, method: "ladder".into(), wheel: 30030, number: "889".into() });
     }
 
     #[test]
     fn parses_flags_anywhere() {
         let o = parse(&a(&["--progress", "899"])).unwrap();
         assert!(o.progress);
-        assert_eq!(o.n, 899);
+        assert_eq!(o.number, "899");
         let o = parse(&a(&["899", "-p", "--method", "lehman", "--wheel", "210"])).unwrap();
         assert_eq!((o.progress, o.method.as_str(), o.wheel), (true, "lehman", 210));
     }
 
     #[test]
     fn a_number_above_u64_says_so() {
-        let e = parse(&a(&["1385714527346956804281479401"])).unwrap_err();
+        // parse accepts any digit string; as_u64 refuses what does not fit
+        let o = parse(&a(&["1385714527346956804281479401"])).unwrap();
+        assert_eq!(o.number, "1385714527346956804281479401");
+        let e = as_u64(&o.number).unwrap_err();
         assert!(e.starts_with("too large for u64: 1385714527346956804281479401"), "{e}");
-        assert!(e.contains("u64-only"));
+        assert!(e.contains("--method big"));
         // 20 digits can still be out of range (18446744073709551615 is the max)
-        assert!(parse(&a(&["18446744073709551616"])).unwrap_err().starts_with("too large for u64"));
-        assert!(parse(&a(&["18446744073709551615"])).is_ok());
+        assert!(as_u64("18446744073709551616").is_err());
+        assert_eq!(as_u64("18446744073709551615"), Ok(u64::MAX));
+        assert_eq!(parse(&a(&["abc"])), Err("not an integer: abc".to_string()));
     }
 
     #[test]

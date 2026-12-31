@@ -340,6 +340,82 @@ impl BigInt {
         String::from_utf8(digits).unwrap()
     }
 
+    /// The number of bits of the magnitude (0 for zero).
+    pub fn bits(&self) -> usize {
+        match self.mag.last() {
+            None => 0,
+            Some(&top) => 64 * self.mag.len() - top.leading_zeros() as usize,
+        }
+    }
+
+    /// The value as a `u64`, when it fits (non-negative and one limb).
+    pub fn to_u64(&self) -> Option<u64> {
+        if self.is_neg() {
+            return None;
+        }
+        match self.mag.len() {
+            0 => Some(0),
+            1 => Some(self.mag[0]),
+            _ => None,
+        }
+    }
+
+    /// `self mod m` for a small modulus: the non-negative remainder in `0..m`.
+    pub fn rem_u64(&self, m: u64) -> u64 {
+        let mm = m as u128;
+        let mut r: u128 = 0;
+        for &limb in self.mag.iter().rev() {
+            r = ((r << 64) | limb as u128) % mm;
+        }
+        r as u64
+    }
+
+    /// `self * 2^k`.
+    pub fn shl(&self, k: usize) -> BigInt {
+        if self.is_zero() {
+            return BigInt::zero();
+        }
+        let limbs = k / 64;
+        let bits = (k % 64) as u32;
+        let mut mag = vec![0u64; limbs];
+        let mut carry = 0u64;
+        for &l in &self.mag {
+            if bits == 0 {
+                mag.push(l);
+            } else {
+                mag.push((l << bits) | carry);
+                carry = l >> (64 - bits);
+            }
+        }
+        if bits != 0 && carry != 0 {
+            mag.push(carry);
+        }
+        norm(&mut mag);
+        BigInt { neg: self.neg, mag }
+    }
+
+    /// Parse a decimal string (`-` or `+` sign allowed).
+    pub fn from_decimal(s: &str) -> Option<BigInt> {
+        let t = s.trim();
+        if t.is_empty() {
+            return None;
+        }
+        let (neg, digits) = match t.as_bytes()[0] {
+            b'-' => (true, &t[1..]),
+            b'+' => (false, &t[1..]),
+            _ => (false, t),
+        };
+        if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        let ten = BigInt::from_u64(10);
+        let mut out = BigInt::zero();
+        for ch in digits.bytes() {
+            out = out.mul(&ten).add(&BigInt::from_u64((ch - b'0') as u64));
+        }
+        Some(if neg { out.negate() } else { out })
+    }
+
     /// The value as an `i64`, when it fits.
     pub fn to_i64(&self) -> Option<i64> {
         if self.mag.len() > 1 {
@@ -723,6 +799,100 @@ pub fn ladder_cut_with<F: FnMut(u32, u64, u64)>(n: u64, mut on: F) -> Option<Fac
     None
 }
 
+/// The floor of the square root of a non-negative `BigInt` (Newton's method).
+pub fn isqrt_big(n: &BigInt) -> BigInt {
+    if n.is_zero() || n.is_neg() {
+        return BigInt::zero();
+    }
+    let two = BigInt::from_u64(2);
+    let mut x = BigInt::from_u64(1).shl(n.bits() / 2 + 1);
+    loop {
+        let (q, _) = n.div_rem(&x);
+        let y = x.add(&q).div_rem(&two).0;
+        if y.cmp(&x) != Ordering::Less {
+            return x;
+        }
+        x = y;
+    }
+}
+
+/// A factor pair of a big `n` found by the digit ladder, and the work spent.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BigFactor {
+    /// The smaller factor.
+    pub a: BigInt,
+    /// The larger factor.
+    pub b: BigInt,
+    /// The rung the ladder found `a` on: the number of digits of `a`.
+    pub width: u32,
+    /// How many rung nodes the walk examined.
+    pub tested: u64,
+}
+
+/// The smallest divisor `a` of a big `n` with `1 < a <= limit` and `gcd(a, 10) == 1`,
+/// streaming the units modulo 30030 after trying 3, 7, 11 and 13.
+fn smallest_unit_divisor_big(n: &BigInt, limit: u64) -> Option<u64> {
+    for &p in crate::WHEEL_PRIMES.iter() {
+        if p <= limit && n.rem_u64(p) == 0 {
+            return Some(p);
+        }
+    }
+    let mut base: u64 = 0;
+    while base <= limit {
+        for &u in crate::WHEEL_UNITS.iter() {
+            let a = match base.checked_add(u) {
+                Some(a) => a,
+                None => return None,
+            };
+            if a > limit {
+                return None;
+            }
+            if a > 1 && n.rem_u64(a) == 0 {
+                return Some(a);
+            }
+        }
+        base = match base.checked_add(crate::WHEEL) {
+            Some(b) => b,
+            None => return None,
+        };
+    }
+    None
+}
+
+/// Factor a big `n` with the digit ladder: the same streaming walk as `crate::ladder`
+/// (units modulo 30030, after 3, 7, 11 and 13), on `BigInt`.
+///
+/// Returns the smallest factor pair with `width` and `tested` as [`crate::walk_cost`]
+/// computes them, or `None` when `n` is prime — or when the smaller factor is above
+/// `u64::MAX`, which the search cannot reach in any case (it would need `isqrt(n)`
+/// divisions).
+pub fn ladder_big(n: &BigInt) -> Option<BigFactor> {
+    if n.is_neg() {
+        return None;
+    }
+    let four = BigInt::from_u64(4);
+    if n.cmp(&four) == Ordering::Less {
+        return None;
+    }
+    if n.rem_u64(2) == 0 {
+        let (b, _) = n.div_rem(&BigInt::from_u64(2));
+        return Some(BigFactor { a: BigInt::from_u64(2), b, width: 1, tested: 1 });
+    }
+    if n.rem_u64(5) == 0 && n.rem_u64(3) != 0 {
+        let (b, _) = n.div_rem(&BigInt::from_u64(5));
+        if b.cmp(&BigInt::from_u64(2)) == Ordering::Less {
+            return None; // n = 5 is prime
+        }
+        return Some(BigFactor { a: BigInt::from_u64(5), b, width: 1, tested: 1 });
+    }
+    let limit = isqrt_big(n);
+    let cap = limit.to_u64()?; // a factor above u64::MAX is out of the search's reach
+    let a = smallest_unit_divisor_big(n, cap)?;
+    let (b, _) = n.div_rem(&BigInt::from_u64(a));
+    let (width, tested) = crate::walk_cost(a);
+    Some(BigFactor { a: BigInt::from_u64(a), b, width, tested })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -783,6 +953,61 @@ mod tests {
             norm(&mut r2);
             assert_eq!((q1, r1), (q2, r2));
         }
+    }
+
+    #[test]
+    fn bigint_decimal_and_bits() {
+        let n = BigInt::from_decimal("1385714527346956804281479401").unwrap();
+        assert_eq!(n.to_text(), "1385714527346956804281479401");
+        assert_eq!(n.bits(), 91);
+        assert_eq!(n.rem_u64(2), 1);
+        assert_eq!(n.rem_u64(10), 1);
+        assert_eq!(BigInt::from_decimal("-42").unwrap().to_text(), "-42");
+        assert_eq!(BigInt::from_decimal("12x"), None);
+        assert_eq!(BigInt::from_decimal(""), None);
+        assert_eq!(BigInt::from_u64(1).shl(64).to_text(), "18446744073709551616");
+    }
+
+    #[test]
+    fn big_isqrt() {
+        let ten20 = BigInt::from_decimal("100000000000000000000").unwrap();
+        assert_eq!(isqrt_big(&ten20).to_text(), "10000000000");
+        let one = BigInt::from_u64(1);
+        assert_eq!(isqrt_big(&ten20.sub(&one)).to_text(), "9999999999");
+        assert_eq!(isqrt_big(&ten20.add(&one)).to_text(), "10000000000");
+        assert_eq!(isqrt_big(&BigInt::zero()).to_text(), "0");
+        assert_eq!(isqrt_big(&BigInt::from_u64(15)).to_text(), "3");
+        assert_eq!(isqrt_big(&BigInt::from_u64(16)).to_text(), "4");
+    }
+
+    #[test]
+    fn ladder_big_matches_ladder() {
+        for n in 4u64..400 {
+            let small = crate::ladder(n);
+            let big = ladder_big(&BigInt::from_u64(n));
+            let got = big.map(|f| (f.a.to_u64().unwrap(), f.b.to_u64().unwrap(), f.width, f.tested));
+            assert_eq!(got, small.map(|f| (f.a, f.b, f.width, f.tested)), "n = {n}");
+        }
+    }
+
+    #[test]
+    fn ladder_big_factors_above_u64() {
+        // 1009 * (10^20 + 3): 23 digits, beyond u64
+        let q = BigInt::from_decimal("100000000000000000039").unwrap(); // prime
+        let n = q.mul(&BigInt::from_u64(1009));
+        assert!(n.to_u64().is_none());
+        let f = ladder_big(&n).unwrap();
+        assert_eq!(f.a.to_u64(), Some(1009));
+        assert_eq!(f.b, q);
+        assert_eq!((f.width, f.tested), crate::walk_cost(1009));
+        // even and multiples of 5 behave as in the u64 ladder
+        let f = ladder_big(&n.mul(&BigInt::from_u64(2))).unwrap();
+        assert_eq!(f.a.to_u64(), Some(2));
+        assert_eq!(f.a.mul(&f.b), n.mul(&BigInt::from_u64(2)));
+        assert!(ladder_big(&BigInt::from_u64(3)).is_none());
+        // a factor above u64::MAX is out of reach: isqrt(n) does not fit in u64
+        let huge = BigInt::from_decimal("10000000000000000000000000000000000000001").unwrap();
+        assert!(ladder_big(&huge).is_none());
     }
 
     #[test]

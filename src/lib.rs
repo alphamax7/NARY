@@ -138,8 +138,8 @@ pub fn grow(n: u64, node: Rung) -> Vec<Rung> {
 
 /// The wheel modulus `2*3*5*7*11*13` and its odd primes: the candidates coprime to 10 are
 /// the units modulo `WHEEL` once 3, 7, 11 and 13 have been tried on their own.
-const WHEEL: u64 = 30030;
-const WHEEL_PRIMES: [u64; 4] = [3, 7, 11, 13];
+pub(crate) const WHEEL: u64 = 30030;
+pub(crate) const WHEEL_PRIMES: [u64; 4] = [3, 7, 11, 13];
 
 const fn wheel_units() -> [u64; 5760] {
     let mut out = [0u64; 5760];
@@ -156,7 +156,7 @@ const fn wheel_units() -> [u64; 5760] {
 }
 
 /// The 5760 residues in `[1, WHEEL)` coprime to `WHEEL`.
-static WHEEL_UNITS: [u64; 5760] = wheel_units();
+pub(crate) static WHEEL_UNITS: [u64; 5760] = wheel_units();
 
 /// The number of decimal digits of `a` (`a >= 1`).
 fn digits(a: u64) -> u32 {
