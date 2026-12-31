@@ -175,8 +175,8 @@ def ladder(n: int, progress: bool = False) -> Factor | None:
     flag does nothing.  With the Rust backend built (``python -m nary.build``) the walk
     runs in Rust; the pure-Python code is the fallback.
     """
-    if not progress and _rust.available() and 0 <= n < (1 << 64):
-        return _rust.ladder(n)
+    if _rust.available() and 0 <= n < (1 << 64):
+        return _rust.ladder(n, progress=progress)
     if n < 4:
         return None
     if n % 2 == 0:

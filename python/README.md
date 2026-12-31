@@ -27,16 +27,16 @@ Windows) — or `$NARY_LIB` if set — and these functions call Rust:
 
 | Python | Rust |
 |---|---|
-| `nary.ladder(n)` | `nary_ladder` (the `ladder` walk) |
+| `nary.ladder(n)` | `nary_ladder` (the `ladder` walk); with `progress=True`, `nary_ladder_progress` |
 | `nary.ladder_stream(n)` | `nary_ladder_stream` |
 | `nary.ladder_wheel(n, wheel)` | `nary_ladder_wheel` |
 | `nary.lehman(n)` | `nary_lehman` |
-| `nary.coppersmith.ladder_cut(n)` (default arguments) | `nary_ladder_cut` |
+| `nary.coppersmith.ladder_cut(n)` (default arguments) | `nary_ladder_cut`, or `nary_ladder_cut_progress` with `progress=True` |
 
 Without the library every one of them falls back to the pure-Python code, and the answers
 are identical either way (`tests/test_rust_backend.py` checks this when the library exists
-and is skipped when it does not).  `ladder(..., progress=True)` and the non-default
-`ladder_cut(margin, m, smooth)` arguments stay in Python.
+and is skipped when it does not).  `ladder(..., progress=True)` also runs in Rust (the callback drives the tqdm bar); only the
+non-default `ladder_cut(margin, m, smooth)` arguments stay in Python.
 
 ## Quick start
 
@@ -169,6 +169,11 @@ nary.ladder_cut(1009 * 1013, progress=True)     # one bar over the candidates
 a percentage, uses `leave=False` and `mininterval=0.2` (one bar per rung, not one redraw per
 node), and stays off when `NO_PROGRESS` is set or stderr is not a tty. Without tqdm the
 flag is a no-op and the iterable is returned unchanged.
+
+With the Rust backend built the bar is driven by a Rust callback instead of a Python loop:
+`nary_ladder_progress(n, out, cb, ctx)` and `nary_ladder_cut_progress(...)` call
+`cb(ctx, width, tested, total)` after every node (or candidate), and `_rust.py` turns that
+into one tqdm bar per rung via `_progress.open_bar`.
 
 ## Test
 

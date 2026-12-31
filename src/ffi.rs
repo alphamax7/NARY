@@ -4,6 +4,8 @@
 //! Every factoring function writes `[a, b, width, tested]` into `out` (four `u64`s) and
 //! returns 1 when a factor was found, 0 otherwise (prime, `n < 4`, or no factor).
 
+use std::ffi::c_void;
+
 use crate::lattice;
 use crate::{lehman as lehman_rs, ladder as ladder_rs, ladder_stream as stream_rs, ladder_wheel as wheel_rs};
 use crate::Factor;
@@ -95,4 +97,40 @@ pub extern "C" fn nary_rung_size(width: u32) -> u64 {
 #[no_mangle]
 pub extern "C" fn nary_choose_m(n: u64, x_bound: u64) -> u64 {
     lattice::choose_m(n, x_bound) as u64
+}
+
+
+/// Progress callback for the `_progress` variants: `ctx` is opaque; `width` is the rung
+/// (or the cut rung), `tested` the nodes tested so far in it and `total` its size.
+pub type ProgressCb = extern "C" fn(ctx: *mut c_void, width: u64, tested: u64, total: u64);
+
+/// `ladder(n)` with a progress callback.
+///
+/// # Safety
+/// `out` must point to four writable `u64`s and `cb` must be a valid function pointer.
+#[no_mangle]
+pub unsafe extern "C" fn nary_ladder_progress(
+    n: u64,
+    out: *mut u64,
+    cb: ProgressCb,
+    ctx: *mut c_void,
+) -> i32 {
+    write_factor(out, crate::ladder_with(n, |w, t, tot| cb(ctx, w as u64, t, tot)))
+}
+
+/// `ladder_cut(n)` with a progress callback.
+///
+/// # Safety
+/// `out` must point to four writable `u64`s and `cb` must be a valid function pointer.
+#[no_mangle]
+pub unsafe extern "C" fn nary_ladder_cut_progress(
+    n: u64,
+    out: *mut u64,
+    cb: ProgressCb,
+    ctx: *mut c_void,
+) -> i32 {
+    write_factor(
+        out,
+        lattice::ladder_cut_with(n, |w, t, tot| cb(ctx, w as u64, t, tot)),
+    )
 }

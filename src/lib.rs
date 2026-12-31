@@ -143,6 +143,12 @@ pub fn grow(n: u64, node: Rung) -> Vec<Rung> {
 /// The walk visits every unit modulo `10^width`, so it examines about `4 * 10^(d - 1)`
 /// nodes for a factor of `d` digits.
 pub fn ladder(n: u64) -> Option<Factor> {
+    ladder_with(n, |_, _, _| {})
+}
+
+/// `ladder` with a progress callback: `on(width, tested_in_rung, rung_size)` is called
+/// after every node the walk tests (the FFI uses this for the Python progress bar).
+pub fn ladder_with<F: FnMut(u32, u64, u64)>(n: u64, mut on: F) -> Option<Factor> {
     if n < 4 {
         return None;
     }
@@ -165,8 +171,12 @@ pub fn ladder(n: u64) -> Option<Factor> {
     let mut width: u32 = 1;
     let mut tested: u64 = 0;
     loop {
+        let rung_size = rung.len() as u64;
+        let mut in_rung: u64 = 0;
         for node in &rung {
             tested += 1;
+            in_rung += 1;
+            on(width, in_rung, rung_size);
             if node.a > 1 && node.a <= limit && n % node.a == 0 {
                 return Some(Factor { a: node.a, b: n / node.a, width, tested });
             }

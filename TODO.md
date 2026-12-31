@@ -48,6 +48,9 @@ incremental and integer LLL, ≈ 1.7·10^4 after.
 14. **Benchmark `c_node` in Rust** — 53 ns per ladder node (`rustc -O`, 848-node walk
     repeated 20 000 times).
 15. **Literature note** — README "Related work": Pollard–Strassen, Hittmeir, Harvey.
+18. **Progress through the Rust backend** — `ladder_with` / `ladder_cut_with` call an
+    `on(width, tested, total)` hook; `nary_ladder_progress` / `nary_ladder_cut_progress`
+    expose it over the C ABI and `_rust.py` drives one tqdm bar per rung from the callback.
 17. **Python backend is Rust** — `src/ffi.rs` (cdylib C ABI) + `python/nary/_rust.py` (ctypes):
     `ladder`, `ladder_stream`, `ladder_wheel`, `lehman`, `ladder_cut` run in Rust when
     `python -m nary.build` has been run; pure-Python fallbacks otherwise.

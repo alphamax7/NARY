@@ -665,6 +665,11 @@ pub fn coppersmith_lsb(n: u64, p0: u64, r: u64, x_bound: u64, m: usize) -> Optio
 /// and run one Coppersmith lattice per candidate; falls back to `ladder` for
 /// `isqrt(n) <= 10_000`.
 pub fn ladder_cut(n: u64) -> Option<Factor> {
+    ladder_cut_with(n, |_, _, _| {})
+}
+
+/// `ladder_cut` with a progress callback: `on(k, tested, total)` after every candidate.
+pub fn ladder_cut_with<F: FnMut(u32, u64, u64)>(n: u64, mut on: F) -> Option<Factor> {
     if n < 4 {
         return None;
     }
@@ -694,12 +699,14 @@ pub fn ladder_cut(n: u64) -> Option<Factor> {
         }
         a == 1
     };
+    let total = 4 * 10u64.pow(k - 1);
     let mut tested: u64 = 0;
     for a in 1..r {
         if a % 2 == 0 || a % 5 == 0 {
             continue;
         }
         tested += 1;
+        on(k, tested, total);
         if a > 1 && a <= limit && n % a == 0 {
             return Some(Factor { a, b: n / a, width: k, tested });
         }

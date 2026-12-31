@@ -10,7 +10,7 @@ from __future__ import annotations
 import os
 import sys
 
-__all__ = ["bar", "enabled"]
+__all__ = ["bar", "enabled", "open_bar"]
 
 _tqdm = None
 _loaded = False
@@ -49,3 +49,15 @@ def bar(iterable, desc: str, total: int | None = None, on: bool = True):
         return iterable
     return tqdm(iterable, desc=desc, total=total, leave=False,
                 disable=not enabled(), mininterval=0.2)
+
+
+def open_bar(desc: str, total: int | None = None):
+    """A bare tqdm bar object (``update``/``close``), or ``None`` when tqdm is missing.
+
+    Used by the Rust backend, which reports progress through a callback instead of
+    iterating in Python.
+    """
+    tqdm = _load()
+    if tqdm is None or not enabled():
+        return None
+    return tqdm(total=total, desc=desc, leave=False, mininterval=0.2)

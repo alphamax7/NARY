@@ -26,6 +26,11 @@ __all__ = [
 
 _LIB_NAMES = ("libnary.so", "libnary.dylib", "nary.dll")
 
+#: Progress callback: (ctx, width, tested_in_rung, rung_size).
+_PROGRESS_CB = ctypes.CFUNCTYPE(
+    None, ctypes.c_void_p, ctypes.c_uint64, ctypes.c_uint64, ctypes.c_uint64
+)
+
 
 def _find_library() -> str | None:
     env = os.environ.get("NARY_LIB")
@@ -53,6 +58,10 @@ class _Backend:
         fn = cdll.nary_ladder_wheel
         fn.argtypes = [u64, u64, out]
         fn.restype = ctypes.c_int
+        for name in ("nary_ladder_progress", "nary_ladder_cut_progress"):
+            fn = getattr(cdll, name)
+            fn.argtypes = [u64, out, _PROGRESS_CB, ctypes.c_void_p]
+            fn.restype = ctypes.c_int
         cdll.nary_choose_m.argtypes = [u64, u64]
         cdll.nary_choose_m.restype = u64
 
@@ -68,7 +77,40 @@ class _Backend:
 
         return Factor(a=int(buf[0]), b=int(buf[1]), width=int(buf[2]), tested=int(buf[3]))
 
-    def ladder(self, n: int):
+    def _call_progress(self, fn, n: int, prefix: str):
+        """Call a ``_progress`` variant, driving one tqdm bar per rung from the callback."""
+        from ._progress import open_bar
+
+        bars: dict[int, object] = {}
+        last: dict[int, int] = {}
+
+        def cb(_ctx, width, tested, total):
+            bar = bars.get(width)
+            if bar is None:
+                bar = open_bar(f"{prefix} {width} ({total} nodes)", total)
+                bars[width] = bar
+                last[width] = 0
+            if bar is not None:
+                bar.update(tested - last[width])
+            last[width] = tested
+
+        buf = (ctypes.c_uint64 * 4)()
+        c_cb = _PROGRESS_CB(cb)
+        try:
+            found = fn(ctypes.c_uint64(n), buf, c_cb, None)
+        finally:
+            for bar in bars.values():
+                if bar is not None:
+                    bar.close()
+        if not found:
+            return None
+        from . import Factor
+
+        return Factor(a=int(buf[0]), b=int(buf[1]), width=int(buf[2]), tested=int(buf[3]))
+
+    def ladder(self, n: int, progress: bool = False):
+        if progress:
+            return self._call_progress(self._cdll.nary_ladder_progress, n, "rung")
         return self._call(self._cdll.nary_ladder, n)
 
     def ladder_stream(self, n: int):
@@ -80,7 +122,9 @@ class _Backend:
     def lehman(self, n: int):
         return self._call(self._cdll.nary_lehman, n)
 
-    def ladder_cut(self, n: int):
+    def ladder_cut(self, n: int, progress: bool = False):
+        if progress:
+            return self._call_progress(self._cdll.nary_ladder_cut_progress, n, "candidates")
         return self._call(self._cdll.nary_ladder_cut, n)
 
     def choose_m(self, n: int, x_bound: int) -> int:
@@ -114,12 +158,12 @@ def _fits(n: int) -> bool:
     return 0 <= n < (1 << 64)
 
 
-def ladder(n: int):
+def ladder(n: int, progress: bool = False):
     """Rust ``ladder(n)``, or ``None`` when the backend is missing or ``n`` is too big."""
     b = _load()
     if b is None or not _fits(n):
         return None
-    return b.ladder(n)
+    return b.ladder(n, progress=progress)
 
 
 def ladder_stream(n: int):
@@ -143,11 +187,11 @@ def lehman(n: int):
     return b.lehman(n)
 
 
-def ladder_cut(n: int):
+def ladder_cut(n: int, progress: bool = False):
     b = _load()
     if b is None or not _fits(n):
         return None
-    return b.ladder_cut(n)
+    return b.ladder_cut(n, progress=progress)
 
 
 def choose_m(n: int, x_bound: int):
