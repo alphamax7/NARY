@@ -90,6 +90,21 @@ class CoppersmithTests(unittest.TestCase):
             ref = ladder(n)
             self.assertEqual((cut.a, cut.b), (ref.a, ref.b), n)
 
+    def test_choose_m_sweeps_the_cost_model(self) -> None:
+        from nary.coppersmith import choose_m
+
+        # 10^9 + 7 with x_bound 7: theta(2) already qualifies, but k(2) = ceil(D/3) = 4
+        # against k(3) = ceil(0.3 D) = 3, so the ceiling makes m = 3 cheaper.
+        self.assertEqual(choose_m(10**9 + 7, 7), 3)
+        self.assertEqual(choose_m(1009 * 1013, 11), 3)
+        # whenever some m qualifies, the sweep returns one that satisfies the bound
+        # (theta -> 0.25 as m grows, so ratio + 0.02 must stay below 0.25)
+        for n, x in ((10**12 + 7, 10**2), (10**18 + 7, 10**4), (10**24 + 7, 10**5)):
+            m = choose_m(n, x)
+            self.assertGreaterEqual((m - 1) / (2 * (2 * m - 1)), math.log(x) / math.log(n) + 0.02)
+        # no m qualifies at all: the documented fallback is 20
+        self.assertEqual(choose_m(10**24 + 7, 10**6), 20)
+
     def test_progress_flag_keeps_the_answer(self) -> None:
         self.assertEqual(ladder_cut(1009 * 1013, m=3, progress=True).a, 1009)
         self.assertEqual(ladder_cut(143, progress=True).a, 11)

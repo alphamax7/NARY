@@ -124,18 +124,30 @@ def _poly_gcd(a, b):
 
 
 def choose_m(n, x_bound):
-    """The smallest lattice size ``m`` whose Howgrave-Graham bound covers ``x_bound``.
+    """The lattice size ``m``: the cheapest one whose Howgrave-Graham bound covers ``x_bound``.
 
-    Theorem 4.4 gives roots up to ``N**theta(m)`` with ``theta(m) = (m-1)/(2*(2m-1))``
-    (0.167, 0.200, 0.214, 0.222 for m = 2..5, tending to 0.25).  The lattice constant
-    ``2**((2m-1)/4)`` eats a little slack, so the rule asks for
-    ``theta(m) >= log(x_bound)/log(n) + 0.02``.
+    The bound (Theorem 4.4) gives roots up to ``N**theta(m)`` with
+    ``theta(m) = (m-1)/(2*(2m-1))`` (0.167, 0.200, 0.214, 0.222 for m = 2..5, tending to
+    0.25); the lattice constant ``2**((2m-1)/4)`` eats a little slack, so an ``m`` qualifies
+    when ``theta(m) >= log(x_bound)/log(n) + 0.02``.
+
+    Among the qualifying ``m`` the cost model
+    ``T(m) = (c_LLL(m) + c_node) * 4 * 10**(k(m) - 1)``, ``k(m) = ceil(e(m) * D)``,
+    ``e(m) = m/(4m-2)``, ``c_LLL(m) = 5e4/243 * m**5`` picks the winner.  The winner is a
+    step function of ``D`` (m = 2 at D = 11..27, then m = 3, 4, 5, 6 rotate with the
+    ceiling), so this sweeps instead of taking the smallest qualifying ``m``.
     """
     ratio = math.log(x_bound) / math.log(n)
+    digits = math.log10(n)
+    best_m, best_cost = 20, None
     for m in range(2, 20):
-        if (m - 1) / (2 * (2 * m - 1)) >= ratio + 0.02:
-            return m
-    return 20
+        if (m - 1) / (2 * (2 * m - 1)) < ratio + 0.02:
+            continue
+        k = math.ceil(m / (4 * m - 2) * digits)
+        cost = (_LLL_UNIT * m ** 5 + 1) * 10 ** (k - 1)
+        if best_cost is None or cost < best_cost:
+            best_m, best_cost = m, cost
+    return best_m
 
 
 _SMOOTH_PRIMES = (2, 3, 5, 7, 11, 13, 17, 19)

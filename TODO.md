@@ -76,9 +76,15 @@ incremental and integer LLL, ≈ 1.7·10^4 after.
 ## Remaining
 
 - **Pollard–Strassen** — the deterministic `N^(1/4+o(1))` method that is the better answer
-  to "deterministic factoring" than ladder + Coppersmith.
-- **Big-integer backend** — everything is `u64`/`u128` (Rust) or Python ints; a limb
-  backend would let the Rust crate take `N` above 64 bits.
+  to "deterministic factoring" than ladder + Coppersmith.  Cost estimate for u64
+  (`B = 2^32`, `M = 2^16`): the product tree for `∏_{i<M}(t−i)` is ~2.2·10^9 modmuls and
+  the evaluation + gcds ~4.3·10^9, i.e. **13–32 s** schoolbook (2–5 ns per modmul), about
+  **0.8 s** with Karatsuba (pre-reduce `(a+b) mod n` so products stay under 2^128) and
+  ~8.9 MB.  It supersedes `ladder_sieve` (one gcd per 2^16 candidates instead of one
+  division per prime).
+- **Big-integer backend for the rest of the crate** — `lattice::BigInt` covers the ladder
+  (`ladder_big`, `ladder_big_with`, `isqrt_big`); `lehman`, `ladder_cut` and the wheel are
+  still `u64`-only.
 
 ## Checked and rejected
 
@@ -96,6 +102,31 @@ incremental and integer LLL, ≈ 1.7·10^4 after.
 - **Multi-limb Coppersmith (`N^(3/16)`).** The bivariate form already gives exactly `N^(1/4)`.
 - **"Batch Coppersmith" (Cohn–Heninger).** Unverified attribution.
 
-## Open question
+## Open question (answered: no)
 
-Can the LLL constant be driven low enough in Rust to move the crossover below 64-bit?
+*Can the LLL constant be driven low enough in Rust to move the crossover below 64-bit?*
+
+The crossover between `ladder_cut` and `lehman` solves
+`(c_LLL + c_node)·4·10^{0.3D−1} = C_L·10^{D/3}` (the `10^{k−1}` of the cost model, with
+`k = 0.3D` for `m = 3`), i.e.
+
+$$
+D^* = 30\left(\log_{10}\frac{4(c_{\text{LLL}} + c_{\text{node}})}{C_L} - 1\right).
+$$
+
+With `c_node = 53 ns` and `c_LLL(3) = 0.66 ms` (Rust) that is **D* = 154 / 142 / 124** digits
+for a Lehman op cost `C_L` of 2 / 5 / 20 ns — and still 70 / 58 / 40 digits after a 660×
+speedup (`c_LLL = 1 µs`).  What 64-bit (`D = 19.3`) would need is
+`c_LLL = 11.0·C_L − 53` ns: **−31 / +2 / +167** ns for `C_L = 2 / 5 / 20` ns, against
+660 000 ns today.  So no constant-factor LLL work closes the gap: the answer is **no**, and
+the deterministic `u64` answer is `lehman` plus Pollard–Strassen.
+
+## Choosing `m`: the winner is a step function
+
+Sweeping the cost model over `m = 2..10` and `D = 10..90` (ceiling rungs
+`k(m) = ⌈e(m)·D⌉`, `c_LLL ∝ m⁵`): `m = 2` wins at D = 11, 12, 14, 15, 17, 18, 21, 24, 27;
+from D ≈ 28 the winner rotates through `m = 3, 4, 5, 6` (and reaches `m = 7` at
+74, 78, 81, 85, 89 and `m = 9` at 83).  So `choose_m` sweeps the qualifying `m` and takes
+the cheapest rather than the smallest.  The exact list depends on the `c_LLL ∝ m⁵`
+assumption: with `m⁴` the winner reaches `m = 10`, with `m⁶` only `m = 7` and `m = 2` wins
+24 times — the oscillation itself is robust, the individual digits are not.

@@ -108,12 +108,15 @@ candidates) and runs one LLL reduction per candidate.
 | `ladder_cut(n, margin=0, m=None, smooth=False, progress=False)` | Ladder to rung `ceil(d/2)` (`d` = digits of `isqrt(n)`), then Coppersmith per candidate; `smooth=True` uses a smooth modulus `r` instead of `10**k`; `progress=True` shows a tqdm bar over the candidates |
 | `coppersmith_lsb(n, p0, r, x_bound, m=None)` | Divisor `d` of `n` with `d == p0 (mod r)` and `(d - p0)/r < x_bound` |
 | `lll(basis)` | Exact LLL reduction of an integer row basis (pure Python, `Fraction`) |
-| `choose_m(n, x_bound)` | Smallest lattice size `m` whose root bound covers `x_bound` |
+| `choose_m(n, x_bound)` | Cheapest lattice size `m` whose root bound covers `x_bound` (cost-model sweep over the qualifying `m`) |
 | `smooth_modulus(n, limit)` | Smooth `r` in `[n**0.25, 8 n**0.25]` with the lowest predicted cost |
 
 `m` is the lattice size: `2*m` polynomials of degree `2*m - 1`. `None` picks it once for the
-whole rung with `choose_m`: the smallest `m` with `theta(m) = (m-1)/(2(2m-1)) >= log(X)/log(n) + 0.02`
-(0.167, 0.200, 0.214, 0.222 for `m = 2..5`, tending to 0.25). The `x_bound` must sit below
+whole rung with `choose_m`: among the `m` with `theta(m) = (m-1)/(2(2m-1)) >= log(X)/log(n) + 0.02`
+(0.167, 0.200, 0.214, 0.222 for `m = 2..5`, tending to 0.25) it takes the cheapest under
+`T(m) = (c_LLL(m) + c_node)·4·10^(k(m)-1)`.  The winner is a step function of the digit
+count (m = 2 at D = 11..27, then m = 3, 4, 5, 6 rotate with the ceiling `k(m) = ceil(e(m)·D)`),
+which is why it sweeps instead of taking the smallest qualifying `m`. The `x_bound` must sit below
 `N**(1/4)`; `ladder_cut` picks the rung so that it does. Tiny inputs (like 121) fall back to
 the plain `ladder` walk, whose lattice constants do not fit below `isqrt(n) <= 10_000`.
 

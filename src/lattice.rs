@@ -638,13 +638,22 @@ fn mod_inverse(a: u64, n: u64) -> Option<u64> {
 /// (`theta(m) = (m-1)/(2(2m-1)) >= log(x_bound)/log(n) + 0.02`).
 pub fn choose_m(n: u64, x_bound: u64) -> usize {
     let ratio = (x_bound as f64).ln() / (n as f64).ln();
+    let digits = (n as f64).log10();
+    let mut best: Option<(f64, usize)> = None;
     for m in 2..20usize {
         let theta = (m as f64 - 1.0) / (2.0 * (2.0 * m as f64 - 1.0));
-        if theta >= ratio + 0.02 {
-            return m;
+        if theta < ratio + 0.02 {
+            continue;
+        }
+        // the cost model of TODO.md: c_LLL(m) = 5e4/243 * m^5 node-equivalents
+        let k = ((m as f64) / (4.0 * m as f64 - 2.0) * digits).ceil();
+        let c_lll = 5e4 / 243.0 * (m as f64).powi(5);
+        let cost = (c_lll + 1.0) * 10f64.powf(k - 1.0);
+        if best.map_or(true, |(c, _)| cost < c) {
+            best = Some((cost, m));
         }
     }
-    20
+    best.map(|(_, m)| m).unwrap_or(20)
 }
 
 /// Find a divisor `d` of `n` with `d == p0 (mod r)` and `0 <= (d - p0)/r < x_bound`.
