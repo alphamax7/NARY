@@ -48,6 +48,7 @@ incremental and integer LLL, ≈ 1.7·10^4 after.
 14. **Benchmark `c_node` in Rust** — 53 ns per ladder node (`rustc -O`, 848-node walk
     repeated 20 000 times).
 15. **Literature note** — README "Related work": Pollard–Strassen, Hittmeir, Harvey.
+24. **Prime-sieve ladder** — `ladder_sieve(n)`: segmented sieve over `[5, isqrt(n)]`, one division per prime. Candidates: 167 vs 404 (wheel) at 1009, 50.8M vs 213M at 10⁹ (4.2×); wall time 2.24 s vs 0.56 s, so the marking cost (`X ln ln X`) outweighs the fewer divisions. `nary --method sieve`.
 23. **Lehman probe stage** — `lehman` runs `k = 1..=probe_kmax(n)` before the trial division
     (PROBE_K 4096, PROBE_X 200 000): close pairs are found at once (`tested = 1` for
     1000000007·1000000009 vs ~500 000 trial divisions). Same in the Python fallback.

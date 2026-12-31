@@ -462,6 +462,91 @@ pub fn ladder_wheel(n: u64, wheel: u64) -> Option<Factor> {
     }
 }
 
+/// The smallest prime factor of `n` by a segmented sieve of Eratosthenes over
+/// `[5, isqrt(n)]`: the candidates are the **primes**, not the units modulo `10^k`.
+///
+/// The ladder's answer is always prime, so composite candidates are dead weight.  Density:
+/// the units mod `10^k` are 0.4, the 30030 wheel is 0.19, the primes below `X` are
+/// `1/ln X` — 2.4× fewer candidates than the wheel at `10^6`, 5.1× at `10^12`.  The sieve
+/// is segmented (`BLOCK` numbers at a time), so memory is O(BLOCK), and `tested` counts
+/// the primes tried (not the ladder's `walk_cost`).
+pub fn ladder_sieve(n: u64) -> Option<Factor> {
+    if n < 4 {
+        return None;
+    }
+    if n % 2 == 0 {
+        return Some(Factor { a: 2, b: n / 2, width: 1, tested: 1 });
+    }
+    if n % 3 == 0 {
+        return Some(Factor { a: 3, b: n / 3, width: 1, tested: 1 });
+    }
+    if n % 5 == 0 {
+        let q = n / 5;
+        if q < 2 {
+            return None;
+        }
+        return Some(Factor { a: 5, b: q, width: 1, tested: 1 });
+    }
+    let limit = isqrt(n);
+    // base primes up to sqrt(limit) (<= 65536 for a u64)
+    let root = isqrt(limit);
+    let mut base: Vec<u64> = Vec::new();
+    if root >= 2 {
+        let mut sieve = vec![true; (root + 1) as usize];
+        sieve[0] = false;
+        sieve[1] = false;
+        let mut i = 2u64;
+        while i * i <= root {
+            if sieve[i as usize] {
+                let mut j = i * i;
+                while j <= root {
+                    sieve[j as usize] = false;
+                    j += i;
+                }
+            }
+            i += 1;
+        }
+        for (i, &is_p) in sieve.iter().enumerate() {
+            if is_p {
+                base.push(i as u64);
+            }
+        }
+    }
+    const BLOCK: u64 = 1 << 16;
+    let mut tested: u64 = 0;
+    let mut lo: u64 = 5;
+    while lo <= limit {
+        let hi = (lo + BLOCK - 1).min(limit);
+        let mut mark = vec![true; (hi - lo + 1) as usize];
+        for &p in base.iter() {
+            if p * p > hi {
+                break;
+            }
+            let mut m = ((lo + p - 1) / p) * p;
+            if m < p * p {
+                m = p * p;
+            }
+            while m <= hi {
+                mark[(m - lo) as usize] = false;
+                m += p;
+            }
+        }
+        for (idx, &is_p) in mark.iter().enumerate() {
+            if !is_p {
+                continue;
+            }
+            let p = lo + idx as u64;
+            tested += 1;
+            if n % p == 0 {
+                let (width, _) = walk_cost(p);
+                return Some(Factor { a: p, b: n / p, width, tested });
+            }
+        }
+        lo = hi + 1;
+    }
+    None
+}
+
 /// Primes used to sieve Lehman's `(k, a)` pairs.
 const SIEVE_PRIMES: [u64; 20] = [
     3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73,
@@ -836,6 +921,21 @@ mod tests {
     }
 
     #[test]
+    fn sieve_ladder_matches_ladder_and_tests_fewer() {
+        for n in 4u64..4000 {
+            let a = ladder_sieve(n).map(|f| (f.a, f.b));
+            let b = ladder(n).map(|f| (f.a, f.b));
+            assert_eq!(a, b, "n = {n}");
+        }
+        // 1009 * 1013: the sieve tries the 167 primes in [5, 1009]; the 30030 wheel 404
+        let s = ladder_sieve(1009 * 1013).unwrap();
+        assert_eq!((s.a, s.b, s.width, s.tested), (1009, 1013, 4, 167));
+        let w = ladder_wheel(1009 * 1013, 30030).unwrap();
+        assert_eq!(w.tested, 404);
+        assert!(s.tested < w.tested);
+    }
+
+    #[test]
     fn lehman_probe_finds_close_pairs_cheaply() {
         // a close pair is found by the probe at k = 1, before the trial division runs
         let n = 1_000_000_007u64 * 1_000_000_009;
@@ -898,6 +998,3 @@ mod tests {
         assert!(consistent(n, kid));
     }
 }
-
-
-

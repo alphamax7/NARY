@@ -11,7 +11,7 @@ use std::io::Write;
 use std::time::{Duration, Instant};
 
 use nary::lattice::{ladder_big, BigInt};
-use nary::{ladder_stream, ladder_wheel, lattice, lehman};
+use nary::{ladder_sieve, ladder_stream, ladder_wheel, lattice, lehman};
 
 #[cfg(unix)]
 extern "C" {
@@ -79,12 +79,12 @@ Factor N with the least-significant-digit ladder.
 
 Options:
   -p, --progress     show a progress line on stderr (ladder method)
-  -m, --method M     ladder (default), stream, wheel, lehman, cut or big (BigInt ladder)
+  -m, --method M     ladder (default), stream, sieve, wheel, lehman, cut or big
       --wheel W      wheel modulus for --method wheel (default 30030, a multiple of 30)
   -h, --help         show this help
 ";
 
-const USAGE: &str = "usage: nary [--progress] [--method ladder|stream|wheel|lehman|cut|big] [--wheel W] N";
+const USAGE: &str = "usage: nary [--progress] [--method ladder|stream|sieve|wheel|lehman|cut|big] [--wheel W] N";
 
 /// The parsed command line.
 #[derive(Debug, PartialEq, Eq)]
@@ -217,6 +217,7 @@ fn main() {
             }
         }
         "stream" => ladder_stream(n),
+        "sieve" => ladder_sieve(n),
         "wheel" => ladder_wheel(n, opts.wheel),
         "lehman" => lehman(n),
         "cut" => lattice::ladder_cut(n),

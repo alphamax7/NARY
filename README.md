@@ -35,6 +35,7 @@ trial division over the same candidates in digit order.
 | `ladder_walk(n) -> Option<Factor>` | The same answer by really building the rungs: the teaching reference, O(4·10^(d−1)) memory |
 | `ladder_stream(n) -> Option<Factor>` | The same walk with O(1) memory: rung `k` is the ascending list of units mod `10^k` |
 | `ladder_wheel(n, wheel) -> Option<Factor>` | Same, testing only numbers coprime to `wheel` (10, 30, 210, 30030) |
+| `ladder_sieve(n) -> Option<Factor>` | Candidates are the **primes** (segmented sieve): 1/ln X density vs 0.19 for the wheel; `tested` counts primes tried |
 | `lehman(n) -> Option<Factor>` | Deterministic `O(n^(1/3))` factoring: Lehman probe (close pairs at once), trial division, Lehman window, 20-prime sieve; `width` is 0; returns a factor pair, not necessarily the smallest |
 | `probe_kmax(n) -> u64` | How many multipliers the Lehman probe tries (≤ 4096, ~200 000 candidates) |
 | `lattice::lll(&[Vec<BigInt>]) -> Vec<Vec<BigInt>>` | Integer LLL (Cohen's `d_i`/`lam` formulation), zero-dependency `BigInt` |

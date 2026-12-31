@@ -132,6 +132,21 @@ let f = nary::lattice::ladder_big(&n).unwrap();
 assert_eq!(f.a.to_text(), "1009");
 ```
 
+### `ladder_sieve(n: u64) -> Option<Factor>`
+
+The ladder's answer is always prime, so the candidates can be the primes instead of the
+units: a segmented sieve of Eratosthenes over `[5, isqrt(n)]` (blocks of 65536, O(block)
+memory), then one division per prime.  Candidate counts against the 30030 wheel:
+
+| factor bound | wheel `tested` | sieve `tested` | ratio |
+|---|---|---|---|
+| 1009 | 404 | 167 | 2.4× |
+| 10⁹ | 213 120 196 | 50 847 532 | 4.2× |
+
+Wall time on the 10⁹ case (Rust `-O`): wheel 0.56 s, sieve 2.24 s — the sieve tests 4.2×
+fewer numbers but marks ~2.5·10⁹ composite slots (`X·ln ln X`) to find them, so the wheel
+still wins in time.  `tested` here counts the primes tried, not `walk_cost`.
+
 ### `ladder_stream(n: u64) -> Option<Factor>`
 
 The same walk with O(1) memory: rung `k` is the ascending list of units modulo `10^k`, so it
