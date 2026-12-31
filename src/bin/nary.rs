@@ -30,7 +30,7 @@ fn stderr_is_tty() -> bool {
     }
 }
 
-/// Width of the progress bar in characters.
+/// Width of the progress bar in cells.
 const BAR_WIDTH: usize = 30;
 
 /// `1234567` -> `1,234,567`.
@@ -46,10 +46,57 @@ fn commas(n: u64) -> String {
     out
 }
 
-/// A throttled progress bar on stderr: at most one update every 0.2 s.
+/// `1234.5` -> `1.2k`, `57000000` -> `57.0M` (tqdm's rate formatting).
+fn fmt_rate(x: f64) -> String {
+    const UNITS: [&str; 7] = ["", "k", "M", "G", "T", "P", "E"];
+    let mut v = x.max(0.0);
+    let mut i = 0;
+    while v >= 1000.0 && i + 1 < UNITS.len() {
+        v /= 1000.0;
+        i += 1;
+    }
+    if i == 0 {
+        format!("{:.0}", v)
+    } else {
+        format!("{:.1}{}", v, UNITS[i])
+    }
+}
+
+/// `95` -> `01:35`, `3725` -> `1:02:05` (tqdm's clock format).
+fn fmt_secs(secs: f64) -> String {
+    let s = secs.max(0.0) as u64;
+    if s >= 3600 {
+        format!("{}:{:02}:{:02}", s / 3600, (s % 3600) / 60, s % 60)
+    } else {
+        format!("{:02}:{:02}", s / 60, s % 60)
+    }
+}
+
+/// A tqdm-style bar: full cells `█`, a fractional head `▏▎▍▌▋▊▉`, then spaces.
+fn bar(frac: f64, width: usize) -> String {
+    const HEADS: [&str; 8] = ["", "▏", "▎", "▍", "▌", "▋", "▊", "▉"];
+    let cells = frac.clamp(0.0, 1.0) * width as f64;
+    let full = cells.floor() as usize;
+    let eighths = ((cells - full as f64) * 8.0).floor() as usize;
+    let mut out = String::with_capacity(width * 3);
+    for _ in 0..full.min(width) {
+        out.push('█');
+    }
+    let mut used = full.min(width);
+    if used < width && eighths > 0 {
+        out.push_str(HEADS[eighths.min(7)]);
+        used += 1;
+    }
+    for _ in used..width {
+        out.push(' ');
+    }
+    out
+}
+
+/// A throttled tqdm-style progress bar on stderr: at most one update every 0.2 s.
 ///
 /// ```text
-/// rung 9 [#################-------------]  56.7%  226,800,000/400,000,000  4.0s  eta 3.1s
+/// rung 9:  57%|████████████████▋      | 228,000,000/400,000,000 [00:04<00:03, 57.0M/s]
 /// ```
 struct Progress {
     start: Instant,
@@ -71,15 +118,18 @@ impl Progress {
         }
         self.last = now;
         let frac = if size > 0 { (tested as f64 / size as f64).min(1.0) } else { 1.0 };
-        let filled = (frac * BAR_WIDTH as f64).round() as usize;
-        let bar = format!("{}{}", "#".repeat(filled), "-".repeat(BAR_WIDTH - filled));
         let elapsed = now.duration_since(self.start).as_secs_f64();
         let eta = if frac > 0.0 { elapsed * (1.0 - frac) / frac } else { 0.0 };
+        let rate = if elapsed > 0.0 { tested as f64 / elapsed } else { 0.0 };
         let line = format!(
-            "rung {width} [{bar}] {pct:5.1}%  {done}/{total}  {elapsed:.1}s  eta {eta:.1}s",
+            "rung {width}: {pct:3.0}%|{bar}| {done}/{total} [{elapsed}<{eta}, {rate}/s]",
             pct = 100.0 * frac,
+            bar = bar(frac, BAR_WIDTH),
             done = commas(tested),
             total = commas(size),
+            elapsed = fmt_secs(elapsed),
+            eta = fmt_secs(eta),
+            rate = fmt_rate(rate),
         );
         let mut err = std::io::stderr();
         if self.tty {

@@ -34,12 +34,15 @@ cargo run --bin nary -- --method wheel --wheel 30 899
 Options: `-p/--progress`, `-m/--method ladder|stream|sieve|wheel|lehman|cut|big`,
 `--wheel W` (default 30030), `-h/--help`.  Exit code 2 on a usage error.
 
-`--progress` draws a bar on stderr — redrawn in place on a terminal, one line per update
-when redirected — throttled to 0.2 s:
+`--progress` draws a tqdm-style bar on stderr — redrawn in place on a terminal, one line
+per update when redirected — throttled to 0.2 s:
 
 ```text
-rung 9 [#################-------------]  56.7%  226,800,000/400,000,000  4.0s  eta 3.1s
+rung 9:  57%|████████████████▋      | 228,000,000/400,000,000 [00:04<00:03, 57.0M/s]
 ```
+
+Unicode blocks `█▏▎▍▌▋▊▉`, `done/total` with thousands separators, `[elapsed<eta, rate/s]`
+with tqdm's `k`/`M`/`G` suffixes and `mm:ss` (or `h:mm:ss`) clocks.
 
 It resets on each rung (`walk_progress` gives the position inside the rung) and works with
 `--method ladder` and `--method big`.
