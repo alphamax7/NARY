@@ -30,43 +30,74 @@ fn stderr_is_tty() -> bool {
     }
 }
 
-/// A throttled progress line on stderr: at most one update every 0.5 s.
+/// Width of the progress bar in characters.
+const BAR_WIDTH: usize = 30;
+
+/// `1234567` -> `1,234,567`.
+fn commas(n: u64) -> String {
+    let digits = n.to_string();
+    let mut out = String::with_capacity(digits.len() + digits.len() / 3);
+    for (i, ch) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(ch);
+    }
+    out
+}
+
+/// A throttled progress bar on stderr: at most one update every 0.2 s.
+///
+/// ```text
+/// rung 9 [#################-------------]  56.7%  226,800,000/400,000,000  4.0s  eta 3.1s
+/// ```
 struct Progress {
     start: Instant,
     last: Instant,
     tty: bool,
+    rung: u32,
 }
 
 impl Progress {
     fn new() -> Progress {
         let now = Instant::now();
-        Progress { start: now, last: now, tty: stderr_is_tty() }
+        Progress { start: now, last: now, tty: stderr_is_tty(), rung: 0 }
     }
 
     fn report(&mut self, width: u32, tested: u64, size: u64) {
         let now = Instant::now();
-        if now.duration_since(self.last) < Duration::from_millis(500) {
+        if now.duration_since(self.last) < Duration::from_millis(200) {
             return;
         }
         self.last = now;
-        let pct = if size > 0 { 100.0 * tested as f64 / size as f64 } else { 100.0 };
+        let frac = if size > 0 { (tested as f64 / size as f64).min(1.0) } else { 1.0 };
+        let filled = (frac * BAR_WIDTH as f64).round() as usize;
+        let bar = format!("{}{}", "#".repeat(filled), "-".repeat(BAR_WIDTH - filled));
+        let elapsed = now.duration_since(self.start).as_secs_f64();
+        let eta = if frac > 0.0 { elapsed * (1.0 - frac) / frac } else { 0.0 };
         let line = format!(
-            "rung {width}: {tested} of {size} nodes ({pct:5.1}%)  {:.1}s",
-            now.duration_since(self.start).as_secs_f64()
+            "rung {width} [{bar}] {pct:5.1}%  {done}/{total}  {elapsed:.1}s  eta {eta:.1}s",
+            pct = 100.0 * frac,
+            done = commas(tested),
+            total = commas(size),
         );
         let mut err = std::io::stderr();
         if self.tty {
-            let _ = write!(err, "\r{line}   ");
+            if width != self.rung && self.rung != 0 {
+                let _ = writeln!(err); // leave the finished rung's bar on screen
+            }
+            let _ = write!(err, "\r{line}");
         } else {
             let _ = writeln!(err, "{line}");
         }
+        self.rung = width;
         let _ = err.flush();
     }
 
     fn finish(&mut self) {
         if self.tty {
             let mut err = std::io::stderr();
-            let _ = write!(err, "\r{}\r", " ".repeat(64));
+            let _ = writeln!(err);
             let _ = err.flush();
         }
     }
