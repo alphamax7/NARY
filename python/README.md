@@ -131,10 +131,22 @@ T(m) = (c_{\text{LLL}}(m) + c_{\text{node}})\cdot 4\cdot 10^{k(m)-1},
 \qquad D = \log_{10} n .
 $$
 
-Measured here: `c_node ≈ 1 µs`, `c_LLL(m=3) ≈ 0.05 s`, so `c_LLL/c_node ≈ 5·10^4`. At 64-bit
-`n` the plain ladder is `4·10^9` nodes and the cut is `4·10^5` lattices ≈ `2·10^10`
-node-equivalents: about 5× **slower**. The crossover is around `D ≈ 28` (`n ≈ 10^28`).
-Use the cut when the walk would be astronomical, not as a speed default.
+Measured here (pure Python, `ladder_stream` and `coppersmith_lsb` with the integer LLL):
+`c_node ≈ 0.14 µs` (136 ns per ladder node), `c_LLL(m=3) ≈ 0.8 ms`, so
+`c_LLL/c_node ≈ 5.6·10^3`. The ladder costs `c_node·4·10^(D/2−1)` and the cut
+`(c_LLL + c_node)·4·10^(0.3D−1)`, so the cut wins once `10^(0.2D) > 1 + c_LLL/c_node`:
+
+| D = log10 n | cut / ladder |
+|---|---|
+| 19 (64-bit) | 1.8× slower |
+| 20 | 0.57× (cut wins) |
+| 23 | 0.18× (5× faster) |
+| 26 | 0.06× (17× faster) |
+
+So the crossover is around `D ≈ 20` (`n ≈ 10^20`): below it the ladder is cheaper, above it
+the cut is. (The same calculation with the Rust constants — `c_node = 53 ns`,
+`c_LLL(3) = 0.41 ms` — puts the crossover at the same place, D = 20.) Use the cut when the
+walk would be astronomical, not as a speed default.
 
 ## Practical factoring: the wheel and Pollard rho
 

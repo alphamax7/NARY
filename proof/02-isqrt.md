@@ -54,3 +54,16 @@ $$
 so once `x_i ≤ 2√n` the error squares every step: the loop takes `O(log b)` iterations in total (about 6 for a 64-bit `n`).
 
 **Where it is used.** `isqrt(n)` bounds the smaller factor (`a ≤ ⌊√n⌋`), sets the digit count `d` of the rung cut in `ladder_cut`, and gives the root bound `X = ⌊√n⌋/r + 1` used by Coppersmith.
+
+## 2.5 The other root helpers
+
+- `isqrt_u128` (Rust, used for `a² − 4kn`) is the same iteration on `u128`; the start
+  `2^⌈b/2⌉` fits in `u128` because `b ≤ 128`, and `x + n/x` cannot overflow since
+  `x ≤ 2^64`.
+- `isqrt_big(&BigInt)` (Newton on `BigInt`) is the same iteration: Lemma 2.1 gives the
+  start from `bits()`, Lemma 2.2 the floor bound, and the argument is unchanged.
+- `icbrt` (Rust, floor of the cube root) is a binary search on `[0, 2^22]` (`2^22 >
+  cbrt(2^64)`), testing `cube(mid) ≤ n` in `u128` — the predicate is monotone in `mid`, so
+  the last `mid` that passes is `⌊∛n⌋`; `icbrt_ceil` adds one unless `c³ = n`.
+- The Python `_icbrt` is Newton on `x ↦ (2x + n/x²)/3` from `2^⌈b/3⌉`, with the same
+  "never undershoots" argument (`(2x + n/x²)/3 ≥ ∛n` by AM–GM).

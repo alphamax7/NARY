@@ -132,6 +132,14 @@ candidates through the 30030 wheel and computing `width` and `tested` in closed 
 (`walk_cost(a) = (digits(a), 4*(10^(w-1)-1)/9 + 4*(a/10) + pos)`), so its memory is flat
 (~11 MB peak, measured on a 9-digit factor) and a 9-digit factor takes ~0.07 s.
 
+### What it costs: `ladder` vs `ladder_cut`
+
+Measured (Rust `-O`): `c_node = 53 ns` per ladder node, `c_LLL(3) = 0.41 ms` per lattice.
+The ladder costs `c_node·4·10^(D/2−1)` and the cut `(c_LLL + c_node)·4·10^(0.3D−1)` with
+`D = log10 n`, so the cut wins once `10^(0.2D) > 1 + c_LLL/c_node`, i.e. from **D ≈ 20**
+(`n ≈ 10^20`): at 64-bit it is 2.4× slower, at D = 23 it is 4× faster, at D = 26 12× faster.
+Below that, `ladder` (streaming) or `lehman` is the cheaper deterministic choice.
+
 ### `lattice::ladder_big(&BigInt) -> Option<BigFactor>`
 
 The digit ladder on arbitrary-precision integers, for `n` above `u64`.  It streams the same

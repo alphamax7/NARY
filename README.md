@@ -41,9 +41,10 @@ trial division over the same candidates in digit order.
 | `lattice::lll(&[Vec<BigInt>]) -> Vec<Vec<BigInt>>` | Integer LLL (Cohen's `d_i`/`lam` formulation), zero-dependency `BigInt` |
 | `lattice::coppersmith_lsb(n, p0, r, x_bound, m) -> Option<u64>` | LSB Coppersmith: a divisor `d == p0 (mod r)` with `(d - p0)/r < x_bound` |
 | `lattice::ladder_cut(n) -> Option<Factor>` | Rung `ceil(d/2)` streamed, one lattice per candidate, `ladder` fallback for `isqrt(n) <= 10 000` |
-| `lattice::choose_m(n, x_bound) -> usize` | The smallest lattice size `m` whose root bound covers `x_bound` |
+| `lattice::choose_m(n, x_bound) -> usize` | Cheapest lattice size `m` whose root bound covers `x_bound` (cost-model sweep; Rust constants `C_LLL3_NODES = 7.8e3`, `C_LLL_EXP = 4.75`) |
 | `lattice::ladder_big(&BigInt) -> Option<BigFactor>` | The same ladder on `BigInt` (numbers above `u64`): 30030 wheel on `n mod a`, `BigFactor { a, b, width, tested }` |
 | `lattice::ladder_big_with(&BigInt, on)` | Same, with the `on(width, position_in_rung, rung_size)` progress callback |
+| `walk_cost(a) -> (u32, u64)` | `(width, tested)` the walk reports when it first divides `n` at `a` (closed form, proof/01 Corollary 1.13) |
 | `walk_progress(a) -> (u32, u64, u64)` | `(width, position in its rung, rung size)` for the walk node at `a` |
 | `lattice::isqrt_big(&BigInt) -> BigInt`, `BigInt::from_decimal(&str)` | Integer square root (Newton) and decimal parsing for the big ladder |
 | `ffi::nary_*` (cdylib) | C ABI for the Python package: `python -m nary.build` then `nary.ladder(n)` runs in Rust |
@@ -70,7 +71,8 @@ cargo run --bin nary -- --progress 899
 cargo run --bin nary -- --method lehman 899
 ```
 
-`--method ladder|stream|wheel|lehman|cut`, `--wheel W` (default 30030), `-h`.
+`--method ladder|stream|sieve|wheel|lehman|cut|big`, `--wheel W` (default 30030), `-h`.
+`--progress` draws a tqdm-style bar: `rung 9:  57%|████████▋    | 228,000,000/400,000,000 [00:04<00:03, 57.0M/s]`.
 
 ## Test
 
@@ -83,7 +85,7 @@ cargo test
 - The cost is exponential in the digit count of the smaller factor: it is a demonstration of
   the digit ladder, not a fast factoring algorithm. Use Pollard rho, the quadratic sieve or
   GNFS for real inputs.
-- Inputs are `u64`; wider numbers need a big-integer type for the rung arithmetic.
+- The fast paths take `u64`; `lattice::BigInt` + `ladder_big` (and `--method big`) handle larger `N`, but the ladder is `O(isqrt(n))`, so only small factors come out.
 
 ## Related work
 

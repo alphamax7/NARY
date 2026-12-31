@@ -154,3 +154,26 @@ where `pos` is the 1-based place of the last digit in `(1, 3, 7, 9)`.
 nodes. In rung `d`, the units below `a` are the `4⌊a/10⌋` units of the earlier decades
 `0..⌊a/10⌋−1` plus the `pos(a mod 10) − 1` smaller unit digits of `a`'s own decade, and `a`
 itself is the next node. ∎
+
+## 1.8 The prime sieve is lossless (`ladder_sieve`)
+
+**Lemma 1.14.** The smallest divisor `a* > 1` of `n` is prime, so testing only prime
+candidates finds the same answer as testing every unit.
+
+*Proof.* If `a* = uv` with `1 < u, v < a*`, then `u | a* | n` and `u < a*`, contradicting the
+minimality of `a*`. ∎
+
+**Corollary 1.15.** `ladder_sieve` (a segmented sieve over `[5, isqrt(n)]`, one division per
+prime) returns the same factor pair as `ladder`, with `tested` counting the primes tried
+instead of the units. The candidate density is `1/ln X` against `0.4` for the units mod
+`10^k` and `φ(W)/W = 0.192` for the 30030 wheel: 2.4× fewer tests at `X = 1009`
+(167 vs 404), 4.2× at `X = 10^9` (50.8M vs 213M). The marking cost is `X ln ln X` cheap
+operations, which is why the wheel still wins in wall time at these sizes (2.24 s vs
+0.56 s at `10^9`).
+
+## 1.9 `walk_progress`: the position inside a rung
+
+`walk_progress(a) = (width, position, rung size)` with `position = walk_cost(a) − 4(10^(width−1)−1)/9`
+and `rung size = 4·10^(width−1)`: the position counts from the start of `a`'s own rung, so
+`1 ≤ position ≤ rung size`. The progress callback (`ladder_with`, `ladder_big_with`) reports
+this triple; reporting the cumulative `walk_cost` against the rung size would exceed 100%.
