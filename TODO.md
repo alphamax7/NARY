@@ -10,8 +10,13 @@ T(m) \;=\; \bigl(c_{\text{LLL}}(m) + c_{\text{node}}\bigr)\cdot 4\cdot 10^{k(m)-
 $$
 
 Measured in this repo: `c_node ≈ 1 µs` (Python) and 53 ns (Rust, `-O`); `c_LLL(m=3) ≈ 0.9 ms`
-(Python, integer LLL).  With the Python numbers `c_LLL / c_node ≈ 5·10^4` before the
-incremental and integer LLL, ≈ 1.7·10^4 after.
+(Python, integer LLL) and 0.41 ms (Rust).  With the Python numbers `c_LLL / c_node ≈ 5·10^4`
+before the incremental and integer LLL, ≈ 1.7·10^4 after.
+
+Rust refit (`coppersmith_lsb`, `-O`, `m = 2..6`, three `n`): `c_LLL(3) / c_node ≈ 7.8·10^3`
+and `c_LLL(m) ∝ m^4.75` (least squares over 15 points; per-`n` exponents 4.2 to 5.5) — the
+Python fit is `m^4.2`.  `choose_m` in `src/lattice.rs` uses the Rust constants
+(`C_LLL3_NODES = 7.8e3`, `C_LLL_EXP = 4.75`); the Python one keeps `5e4/243 · m^5`.
 
 ## Done
 

@@ -636,6 +636,11 @@ fn mod_inverse(a: u64, n: u64) -> Option<u64> {
 
 /// The smallest lattice size `m` whose Howgrave-Graham bound covers `x_bound`
 /// (`theta(m) = (m-1)/(2(2m-1)) >= log(x_bound)/log(n) + 0.02`).
+/// `c_LLL(3)` in node-equivalents, measured in Rust: 0.41 ms / 53 ns = 7.8e3.
+const C_LLL3_NODES: f64 = 7.8e3;
+/// Growth of `c_LLL(m)` with the lattice size, measured in Rust (least squares, m = 2..6).
+const C_LLL_EXP: f64 = 4.75;
+
 pub fn choose_m(n: u64, x_bound: u64) -> usize {
     let ratio = (x_bound as f64).ln() / (n as f64).ln();
     let digits = (n as f64).log10();
@@ -645,9 +650,12 @@ pub fn choose_m(n: u64, x_bound: u64) -> usize {
         if theta < ratio + 0.02 {
             continue;
         }
-        // the cost model of TODO.md: c_LLL(m) = 5e4/243 * m^5 node-equivalents
+        // Cost model refit to the Rust measurements (`-O`, `coppersmith_lsb`, m = 2..6,
+        // three n): c_LLL(3) ~ 0.41 ms against c_node = 53 ns, i.e. ~7.8e3 node-equivalents
+        // (the Python figure is 5e4), and the cost grows like m^4.75 (least squares over
+        // 15 points; the per-n exponents run 4.2 to 5.5).
         let k = ((m as f64) / (4.0 * m as f64 - 2.0) * digits).ceil();
-        let c_lll = 5e4 / 243.0 * (m as f64).powi(5);
+        let c_lll = C_LLL3_NODES * (m as f64 / 3.0).powf(C_LLL_EXP);
         let cost = (c_lll + 1.0) * 10f64.powf(k - 1.0);
         if best.map_or(true, |(c, _)| cost < c) {
             best = Some((cost, m));
@@ -1065,6 +1073,15 @@ mod tests {
             vec![BigInt::from_i64(0), BigInt::from_i64(0), BigInt::from_i64(4)],
         ];
         assert_eq!(lll(&rows), rows);
+    }
+
+    #[test]
+    fn choose_m_uses_the_rust_cost_model() {
+        // c_LLL(3)/c_node = 7.8e3 and c_LLL ~ m^4.75, measured on this machine
+        assert_eq!(choose_m(1009 * 1013, 11), 3);
+        assert_eq!(choose_m(1_000_000_007, 7), 3);
+        assert_eq!(choose_m(1_000_000_000_007, 100), 3);
+        assert_eq!(choose_m(1_000_000_000_000_000_007, 10_000), 17);
     }
 
     #[test]
