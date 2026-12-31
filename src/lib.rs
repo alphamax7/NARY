@@ -188,6 +188,15 @@ pub fn walk_cost(a: u64) -> (u32, u64) {
     (width, full + 4 * (a / 10) + pos)
 }
 
+/// `(width, position inside the rung, rung size)` for the walk node at `a` — what the
+/// progress callback reports: `walk_cost` counts from rung 1, this counts from the start
+/// of `a`'s own rung.
+pub fn walk_progress(a: u64) -> (u32, u64, u64) {
+    let (w, tested) = walk_cost(a);
+    let full = 4 * (pow10(w - 1) - 1) / 9;
+    (w, tested - full, 4 * pow10(w - 1))
+}
+
 /// The smallest divisor `a` of `n` with `1 < a <= limit` and `gcd(a, 10) == 1`, found by
 /// streaming the units modulo `WHEEL` (O(1) memory).
 ///
@@ -210,8 +219,8 @@ fn smallest_unit_divisor<F: FnMut(u32, u64, u64)>(
             if a > limit {
                 return None;
             }
-            let (w, pos) = walk_cost(a);
-            on(w, pos, 4 * pow10(w - 1));
+            let (w, pos, size) = walk_progress(a);
+            on(w, pos, size);
             if a > 1 && n % a == 0 {
                 return Some(a);
             }
@@ -762,6 +771,10 @@ mod tests {
         }
         assert_eq!(ladder(889), Some(Factor { a: 7, b: 127, width: 1, tested: 3 }));
         assert_eq!(walk_cost(29), (2, 16));
+        assert_eq!(walk_progress(29), (2, 12, 40));
+        assert_eq!(walk_progress(1), (1, 1, 4));
+        assert_eq!(walk_progress(999_999_999), (9, 400_000_000, 400_000_000));
+        assert_eq!(walk_progress(1_000_000_007), (10, 400_000_003, 4_000_000_000));
         assert_eq!(walk_cost(1009), (4, 848));
     }
 

@@ -44,7 +44,14 @@ cargo run --bin nary -- --method big 100900000000000000039351
 ```
 
 It is the same walk (units mod 30030, after 3, 7, 11, 13), so it needs about `isqrt(n)`
-divisions — the CLI prints that number first.  For a fast factor of a big `N` use
+divisions — the CLI prints that number first.  `--progress` works with it too
+(`ladder_big_with` takes the same `on(width, position_in_rung, rung_size)` hook):
+
+```sh
+cargo run --bin nary -- --method big --progress 100000000700000000039000000273
+# rung 9: 399613004 of 400000000 nodes ( 99.9%)  8.5s
+# 1000000007 * 100000000000000000039 (rung 10, 844444447 nodes tested)
+```  For a fast factor of a big `N` use
 `python -m nary --rho N`.  Output is the same line the
 Python CLI prints: `a * b (rung w, t nodes tested)`.
 

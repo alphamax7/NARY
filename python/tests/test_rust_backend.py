@@ -36,7 +36,7 @@ class RustBackendTests(unittest.TestCase):
         self.assertEqual(list(buf), [29, 31, 2, 16])
         self.assertEqual(len(calls), 5)
         self.assertEqual(calls[0], (1, 1, 4))
-        self.assertEqual(calls[-1], (2, 16, 40))
+        self.assertEqual(calls[-1], (2, 12, 40))
 
     def test_backend_agrees_across_its_own_methods(self) -> None:
         r = _rust

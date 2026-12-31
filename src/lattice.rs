@@ -831,7 +831,11 @@ pub struct BigFactor {
 
 /// The smallest divisor `a` of a big `n` with `1 < a <= limit` and `gcd(a, 10) == 1`,
 /// streaming the units modulo 30030 after trying 3, 7, 11 and 13.
-fn smallest_unit_divisor_big(n: &BigInt, limit: u64) -> Option<u64> {
+fn smallest_unit_divisor_big<F: FnMut(u32, u64, u64)>(
+    n: &BigInt,
+    limit: u64,
+    on: &mut F,
+) -> Option<u64> {
     for &p in crate::WHEEL_PRIMES.iter() {
         if p <= limit && n.rem_u64(p) == 0 {
             return Some(p);
@@ -847,6 +851,8 @@ fn smallest_unit_divisor_big(n: &BigInt, limit: u64) -> Option<u64> {
             if a > limit {
                 return None;
             }
+            let (w, pos, size) = crate::walk_progress(a);
+            on(w, pos, size);
             if a > 1 && n.rem_u64(a) == 0 {
                 return Some(a);
             }
@@ -867,6 +873,12 @@ fn smallest_unit_divisor_big(n: &BigInt, limit: u64) -> Option<u64> {
 /// `u64::MAX`, which the search cannot reach in any case (it would need `isqrt(n)`
 /// divisions).
 pub fn ladder_big(n: &BigInt) -> Option<BigFactor> {
+    ladder_big_with(n, |_, _, _| {})
+}
+
+/// `ladder_big` with a progress callback: `on(width, tested_in_rung, rung_size)` is called
+/// for every wheel unit tried, with the position the rung walk would report at that `a`.
+pub fn ladder_big_with<F: FnMut(u32, u64, u64)>(n: &BigInt, mut on: F) -> Option<BigFactor> {
     if n.is_neg() {
         return None;
     }
@@ -887,7 +899,7 @@ pub fn ladder_big(n: &BigInt) -> Option<BigFactor> {
     }
     let limit = isqrt_big(n);
     let cap = limit.to_u64()?; // a factor above u64::MAX is out of the search's reach
-    let a = smallest_unit_divisor_big(n, cap)?;
+    let a = smallest_unit_divisor_big(n, cap, &mut on)?;
     let (b, _) = n.div_rem(&BigInt::from_u64(a));
     let (width, tested) = crate::walk_cost(a);
     Some(BigFactor { a: BigInt::from_u64(a), b, width, tested })

@@ -41,6 +41,8 @@ trial division over the same candidates in digit order.
 | `lattice::ladder_cut(n) -> Option<Factor>` | Rung `ceil(d/2)` streamed, one lattice per candidate, `ladder` fallback for `isqrt(n) <= 10 000` |
 | `lattice::choose_m(n, x_bound) -> usize` | The smallest lattice size `m` whose root bound covers `x_bound` |
 | `lattice::ladder_big(&BigInt) -> Option<BigFactor>` | The same ladder on `BigInt` (numbers above `u64`): 30030 wheel on `n mod a`, `BigFactor { a, b, width, tested }` |
+| `lattice::ladder_big_with(&BigInt, on)` | Same, with the `on(width, position_in_rung, rung_size)` progress callback |
+| `walk_progress(a) -> (u32, u64, u64)` | `(width, position in its rung, rung size)` for the walk node at `a` |
 | `lattice::isqrt_big(&BigInt) -> BigInt`, `BigInt::from_decimal(&str)` | Integer square root (Newton) and decimal parsing for the big ladder |
 | `ffi::nary_*` (cdylib) | C ABI for the Python package: `python -m nary.build` then `nary.ladder(n)` runs in Rust |
 

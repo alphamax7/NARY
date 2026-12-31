@@ -48,6 +48,8 @@ incremental and integer LLL, ≈ 1.7·10^4 after.
 14. **Benchmark `c_node` in Rust** — 53 ns per ladder node (`rustc -O`, 848-node walk
     repeated 20 000 times).
 15. **Literature note** — README "Related work": Pollard–Strassen, Hittmeir, Harvey.
+22. **Progress for `--method big`** — `ladder_big_with(&BigInt, on)`; the callback now reports
+    the position inside the rung (`walk_progress`), so the percentages stay ≤ 100%.
 21. **Big-integer ladder in Rust** — `lattice::ladder_big(&BigInt)`, `isqrt_big`, `BigInt::from_decimal/rem_u64/shl/to_u64/bits`; `nary --method big N`.
 20. **Rust CLI binary** — `src/bin/nary.rs` (`cargo run --bin nary -- 889`): `--progress`,
     `--method ladder|stream|wheel|lehman|cut`, `--wheel W`, `-h`; output matches the Python CLI.

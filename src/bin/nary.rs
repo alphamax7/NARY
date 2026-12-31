@@ -174,7 +174,16 @@ fn main() {
                 nary::lattice::isqrt_big(&big).to_text()
             );
         }
-        match ladder_big(&big) {
+        let mut pr = Progress::new();
+        let found = if opts.progress {
+            nary::lattice::ladder_big_with(&big, |w, t, s| pr.report(w, t, s))
+        } else {
+            ladder_big(&big)
+        };
+        if opts.progress {
+            pr.finish();
+        }
+        match found {
             Some(f) => println!(
                 "{} * {} (rung {}, {} nodes tested)",
                 f.a.to_text(),
