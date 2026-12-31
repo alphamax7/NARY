@@ -25,14 +25,24 @@ There is no binary target; use the library from a program or from `cargo test`.
 cargo run --bin nary -- 889            # 7 * 127 (rung 1, 3 nodes tested)
 cargo run --bin nary -- 899            # 29 * 31 (rung 2, 16 nodes tested)
 cargo run --bin nary -- 97             # 97 is prime
-cargo run --bin nary -- --progress 899 # a progress line on stderr
+cargo run --bin nary -- --progress 899 # a progress bar on stderr
 cargo run --bin nary -- --method lehman 899     # 29 * 31 (5 nodes tested)
 cargo run --bin nary -- --method cut 1022117    # the cut ladder + Coppersmith
 cargo run --bin nary -- --method wheel --wheel 30 899
 ```
 
-Options: `-p/--progress`, `-m/--method ladder|stream|wheel|lehman|cut`, `--wheel W`
-(default 30030), `-h/--help`.  Exit code 2 on a usage error.
+Options: `-p/--progress`, `-m/--method ladder|stream|sieve|wheel|lehman|cut|big`,
+`--wheel W` (default 30030), `-h/--help`.  Exit code 2 on a usage error.
+
+`--progress` draws a bar on stderr — redrawn in place on a terminal, one line per update
+when redirected — throttled to 0.2 s:
+
+```text
+rung 9 [#################-------------]  56.7%  226,800,000/400,000,000  4.0s  eta 3.1s
+```
+
+It resets on each rung (`walk_progress` gives the position inside the rung) and works with
+`--method ladder` and `--method big`.
 
 `N` must fit in `u64` (up to 18446744073709551615, 20 digits) for the ladder methods; a
 larger number gets `too large for u64: ... use --method big for the BigInt ladder`.
