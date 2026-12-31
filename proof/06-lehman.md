@@ -109,3 +109,18 @@ first (binary-search `icbrt`) and then runs `k = 1..⌈n^(1/3)⌉`. With that st
 complete: a composite `n` either has a factor `≤ ⌊n^(1/3)⌋`, caught by the trial division, or
 has `p > n^(1/3)` and falls under Theorem 6.1. A `None` from the loop therefore means `n` is
 prime.
+
+## 6.5 The probe: a partial `k` range is sound
+
+**Lemma 6.9 (soundness of a partial range).** For any `n` and any range `k ∈ [k₀, k₁]`, if
+the search finds `a, b` with `a² − 4kn = b²` and `1 < gcd(a+b, n) < n`, that gcd is a
+factor of `n`.
+
+*Proof.* `gcd(a+b, n)` always divides `n`; the check `1 < g < n` discards the trivial
+cases. ∎
+
+**Corollary 6.10.** The probe `k = 1..probe_kmax(n)` may return a divisor on any input, but
+it is complete only for close pairs (small `k`); after the trial division has removed all
+factors `≤ cbrt(n)` the remaining range `k = probe_kmax(n)+1 .. ceil(cbrt(n))` is complete
+by Theorem 6.1. The probe budget (`PROBE_K = 4096` multipliers, `PROBE_X = 200 000`
+candidates) bounds its cost for any `n`.

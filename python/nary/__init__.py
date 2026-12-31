@@ -292,6 +292,25 @@ _SIEVE_PRIMES = (3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61
 _QR = {p: {(y * y) % p for y in range(p)} for p in _SIEVE_PRIMES}
 
 
+#: Probe budget: at most this many multipliers and about this many candidates.
+_PROBE_K = 4096
+_PROBE_X = 200_000
+
+
+def _probe_kmax(n: int, ceil_c: int) -> int:
+    """How many multipliers the Lehman probe tries: at most ``_PROBE_K`` and about
+    ``_PROBE_X`` candidates (each window is ``n**(1/6)/(4*sqrt(k))``), at least 1."""
+    k_lim = min(ceil_c, _PROBE_K)
+    n6 = n ** (1 / 6)
+    used, k = 0, 0
+    while k < k_lim:
+        used += int(n6 / (4 * math.sqrt(k + 1))) + 3
+        if used > _PROBE_X and k >= 1:
+            break
+        k += 1
+    return k
+
+
 def _icbrt(n: int) -> int:
     """Floor of the cube root of ``n``."""
     c = round(n ** (1 / 3))
@@ -316,13 +335,11 @@ def lehman(n: int) -> Factor | None:
         return Factor(a=2, b=n // 2, width=0, tested=1)
     c = _icbrt(n)
     ceil_c = c if c ** 3 == n else c + 1
-    tested = 0
-    for p in range(3, c + 1, 2):
-        tested += 1
-        if n % p == 0:
-            return Factor(a=p, b=n // p, width=0, tested=tested)
     n6 = n ** (1 / 6)
-    for k in range(1, ceil_c + 1):
+    tested = 0
+
+    def window(k: int, tested: int) -> tuple[int, int]:
+        """Lehman for one k: (divisor, tested) — the divisor is 0 when nothing is found."""
         kn4 = 4 * k * n
         s = isqrt(kn4)
         a0 = s if s * s == kn4 else s + 1
@@ -336,6 +353,27 @@ def lehman(n: int) -> Factor | None:
             if b * b == d:
                 g = math.gcd(a + b, n)
                 if 1 < g < n:
-                    lo, hi = (g, n // g) if g <= n // g else (n // g, g)
-                    return Factor(a=lo, b=hi, width=0, tested=tested)
+                    return g, tested
+        return 0, tested
+
+    # 1. probe: small k first — cheap, sound for any n, finds close pairs at once
+    pre = _probe_kmax(n, ceil_c)
+    for k in range(1, pre + 1):
+        g, tested = window(k, tested)
+        if g:
+            lo, hi = (g, n // g) if g <= n // g else (n // g, g)
+            return Factor(a=lo, b=hi, width=0, tested=tested)
+
+    # 2. trial division to cbrt(n)
+    for p in range(3, c + 1, 2):
+        tested += 1
+        if n % p == 0:
+            return Factor(a=p, b=n // p, width=0, tested=tested)
+
+    # 3. the rest of the Lehman window
+    for k in range(pre + 1, ceil_c + 1):
+        g, tested = window(k, tested)
+        if g:
+            lo, hi = (g, n // g) if g <= n // g else (n // g, g)
+            return Factor(a=lo, b=hi, width=0, tested=tested)
     return None

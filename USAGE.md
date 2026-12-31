@@ -165,10 +165,22 @@ assert_eq!(nary::lattice::coppersmith_lsb(1009 * 1013, 9, 100, 11, 3), Some(1009
 
 ### `lehman(n: u64) -> Option<Factor>`
 
-Deterministic `O(n^(1/3) log n)` factoring: trial division to `floor(cbrt(n))`, then
-Lehman's `a^2 - 4kn = b^2` search for `k = 1..=ceil(cbrt(n))`, with a 20-prime
-quadratic-residue sieve on `a^2 - 4kn`. `width` is 0 (not a rung); `tested` counts the
-trial-division steps plus the `(k, a)` candidates that survived the sieve.
+Deterministic `O(n^(1/3) log n)` factoring in three stages:
+
+1. **probe** — Lehman's `a^2 - 4kn = b^2` search for `k = 1..=probe_kmax(n)` only (at most
+   `PROBE_K = 4096` multipliers and about `PROBE_X = 200_000` candidates).  It is sound for
+   any `n` (a hit is checked with `gcd`), and it finds close factor pairs (`p ≈ q`) at
+   once: `lehman(1000000007 * 1000000009)` reports `tested = 1` instead of the 500 000
+   trial divisions the old order spent first.
+2. **trial division** to `floor(cbrt(n))`.
+3. **Lehman** for the remaining `k` up to `ceil(cbrt(n))`, complete once the trial division
+   has left `n` with no factor `<= cbrt(n)`.
+
+A 20-prime quadratic-residue sieve on `a^2 - 4kn` filters the candidates.  `width` is 0
+(not a rung); `tested` counts the trial-division steps plus the candidates that survived
+the sieve.  `lehman` returns *a* factor pair (`a <= b`), not necessarily the smallest —
+the probe may hit a larger divisor first; `ladder` is the one that guarantees the
+smallest pair.
 
 ### `Factor`
 

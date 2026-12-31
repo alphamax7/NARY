@@ -42,11 +42,19 @@ class RustBackendTests(unittest.TestCase):
         r = _rust
         for n in range(4, 400):
             base = r.ladder(n)
-            for other in (r.ladder_stream(n), r.lehman(n), r.ladder_wheel(n, 30), r.ladder_wheel(n, 30030)):
+            # the ladder methods return the smallest pair; lehman returns *a* pair (its
+            # probe may find a larger divisor first), so compare it by product only
+            for other in (r.ladder_stream(n), r.ladder_wheel(n, 30), r.ladder_wheel(n, 30030)):
                 if base is None:
                     self.assertIsNone(other, n)
                 else:
                     self.assertEqual((other.a, other.b), (base.a, base.b), n)
+            got = r.lehman(n)
+            if base is None:
+                self.assertIsNone(got, n)
+            else:
+                self.assertEqual(got.a * got.b, n, n)
+                self.assertTrue(1 < got.a <= got.b, n)
         self.assertEqual(r.ladder_wheel(15, 10), r.ladder_stream(15))
 
 

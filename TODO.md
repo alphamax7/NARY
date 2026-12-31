@@ -48,6 +48,9 @@ incremental and integer LLL, ≈ 1.7·10^4 after.
 14. **Benchmark `c_node` in Rust** — 53 ns per ladder node (`rustc -O`, 848-node walk
     repeated 20 000 times).
 15. **Literature note** — README "Related work": Pollard–Strassen, Hittmeir, Harvey.
+23. **Lehman probe stage** — `lehman` runs `k = 1..=probe_kmax(n)` before the trial division
+    (PROBE_K 4096, PROBE_X 200 000): close pairs are found at once (`tested = 1` for
+    1000000007·1000000009 vs ~500 000 trial divisions). Same in the Python fallback.
 22. **Progress for `--method big`** — `ladder_big_with(&BigInt, on)`; the callback now reports
     the position inside the rung (`walk_progress`), so the percentages stay ≤ 100%.
 21. **Big-integer ladder in Rust** — `lattice::ladder_big(&BigInt)`, `isqrt_big`, `BigInt::from_decimal/rem_u64/shl/to_u64/bits`; `nary --method big N`.

@@ -498,26 +498,42 @@ fn icbrt(n: u64) -> u64 {
 ///
 /// `width` in the result is 0 (not a ladder rung); `tested` counts the trial-division
 /// steps plus the `(k, a)` candidates that survived the sieve.
-pub fn lehman(n: u64) -> Option<Factor> {
-    if n < 4 {
-        return None;
-    }
-    if n % 2 == 0 {
-        return Some(Factor { a: 2, b: n / 2, width: 0, tested: 1 });
-    }
-    let cbrt = icbrt(n);
-    let ceil_cbrt = if cube(cbrt) == n as u128 { cbrt } else { cbrt + 1 };
-    let mut tested: u64 = 0;
-    let mut p: u64 = 3;
-    while p <= cbrt {
-        tested += 1;
-        if n % p == 0 {
-            return Some(Factor { a: p, b: n / p, width: 0, tested });
-        }
-        p += 2;
-    }
+/// Probe budget: the Lehman probe runs at most this many multipliers `k` ...
+const PROBE_K: u64 = 4096;
+/// ... and at most about this many candidates `a` (each window is `n^(1/6)/(4*sqrt(k))`).
+const PROBE_X: u64 = 200_000;
+
+/// How many multipliers `k` the Lehman probe tries before the trial division: the largest
+/// `k <= min(ceil(cbrt(n)), PROBE_K)` whose cumulative window stays within `PROBE_X`
+/// (at least 1).
+pub fn probe_kmax(n: u64) -> u64 {
+    let k_lim = icbrt_ceil(n).min(PROBE_K);
     let n6 = (n as f64).powf(1.0 / 6.0);
-    let tables: Vec<(u64, Vec<bool>)> = SIEVE_PRIMES
+    let mut used: u64 = 0;
+    let mut k: u64 = 0;
+    while k < k_lim {
+        used += (n6 / (4.0 * ((k + 1) as f64).sqrt())) as u64 + 3;
+        if used > PROBE_X && k >= 1 {
+            break;
+        }
+        k += 1;
+    }
+    k
+}
+
+/// `ceil(cbrt(n))`.
+fn icbrt_ceil(n: u64) -> u64 {
+    let c = icbrt(n);
+    if cube(c) == n as u128 {
+        c
+    } else {
+        c + 1
+    }
+}
+
+/// The quadratic-residue tables of `SIEVE_PRIMES`, built once.
+fn qr_tables() -> Vec<(u64, Vec<bool>)> {
+    SIEVE_PRIMES
         .iter()
         .map(|&pr| {
             let mut t = vec![false; pr as usize];
@@ -526,30 +542,92 @@ pub fn lehman(n: u64) -> Option<Factor> {
             }
             (pr, t)
         })
-        .collect();
-    for k in 1..=ceil_cbrt {
-        let kn4: u128 = 4 * k as u128 * n as u128;
-        let s = isqrt_u128(kn4);
-        let a_start = if s * s == kn4 { s } else { s + 1 };
-        let span = (n6 / (4.0 * (k as f64).sqrt())) as u128 + 1;
-        let a_end = a_start + span;
-        for a in a_start..=a_end {
-            let d = a * a - kn4;
-            if !tables.iter().all(|(pr, t)| t[(d % *pr as u128) as usize]) {
-                continue;
-            }
-            tested += 1;
-            let b = isqrt_u128(d);
-            if b * b == d {
-                let g = gcd((a + b) as u64, n);
-                if g > 1 && g < n {
-                    let (lo, hi) = if g <= n / g { (g, n / g) } else { (n / g, g) };
-                    return Some(Factor { a: lo, b: hi, width: 0, tested });
-                }
+        .collect()
+}
+
+/// Lehman's search for one multiplier `k`: a divisor of `n`, or `None`.
+///
+/// Sound for any `n` (a hit is checked with `gcd`); complete over `k = 1..=ceil(cbrt(n))`
+/// only when `n` has no prime factor `<= cbrt(n)`, which the trial division guarantees.
+fn lehman_k(
+    n: u64,
+    k: u64,
+    n6: f64,
+    tables: &[(u64, Vec<bool>)],
+    tested: &mut u64,
+) -> Option<u64> {
+    let kn4: u128 = 4 * k as u128 * n as u128;
+    let s = isqrt_u128(kn4);
+    let a_start = if s * s == kn4 { s } else { s + 1 };
+    let span = (n6 / (4.0 * (k as f64).sqrt())) as u128 + 1;
+    let a_end = a_start + span;
+    for a in a_start..=a_end {
+        let d = a * a - kn4;
+        if !tables.iter().all(|(pr, t)| t[(d % *pr as u128) as usize]) {
+            continue;
+        }
+        *tested += 1;
+        let b = isqrt_u128(d);
+        if b * b == d {
+            let g = gcd((a + b) as u64, n);
+            if g > 1 && g < n {
+                return Some(g);
             }
         }
     }
+    None
+}
 
+/// Deterministic factoring in `O(n^(1/3))`: Lehman's algorithm, three stages.
+///
+/// 1. **probe** — `k = 1..probe_kmax(n)` (a few thousand multipliers, ~200k candidates):
+///    cheap and sound for any `n`, and it finds close factor pairs (`p ≈ q`) at once,
+///    before the trial division can spend `cbrt(n)` steps.
+/// 2. **trial division** to `floor(cbrt(n))`.
+/// 3. **Lehman** for the remaining `k`, complete once the trial division has left `n` with
+///    no factor `<= cbrt(n)`.
+///
+/// `width` in the result is 0 (not a ladder rung); `tested` counts the trial-division
+/// steps plus the candidates that survived the quadratic-residue sieve.
+pub fn lehman(n: u64) -> Option<Factor> {
+    if n < 4 {
+        return None;
+    }
+    if n % 2 == 0 {
+        return Some(Factor { a: 2, b: n / 2, width: 0, tested: 1 });
+    }
+    let cbrt = icbrt(n);
+    let ceil_cbrt = icbrt_ceil(n);
+    let n6 = (n as f64).powf(1.0 / 6.0);
+    let tables = qr_tables();
+    let mut tested: u64 = 0;
+
+    // 1. probe: small k first
+    let pre = probe_kmax(n);
+    for k in 1..=pre {
+        if let Some(g) = lehman_k(n, k, n6, &tables, &mut tested) {
+            let (lo, hi) = if g <= n / g { (g, n / g) } else { (n / g, g) };
+            return Some(Factor { a: lo, b: hi, width: 0, tested });
+        }
+    }
+
+    // 2. trial division to cbrt(n)
+    let mut p: u64 = 3;
+    while p <= cbrt {
+        tested += 1;
+        if n % p == 0 {
+            return Some(Factor { a: p, b: n / p, width: 0, tested });
+        }
+        p += 2;
+    }
+
+    // 3. the rest of the Lehman window
+    for k in pre + 1..=ceil_cbrt {
+        if let Some(g) = lehman_k(n, k, n6, &tables, &mut tested) {
+            let (lo, hi) = if g <= n / g { (g, n / g) } else { (n / g, g) };
+            return Some(Factor { a: lo, b: hi, width: 0, tested });
+        }
+    }
     None
 }
 
@@ -722,9 +800,17 @@ mod tests {
     #[test]
     fn lehman_factors_and_rejects_primes() {
         for n in 4u64..4001 {
-            let got = lehman(n).map(|f| (f.a, f.b));
-            let want = ladder(n).map(|f| (f.a, f.b));
-            assert_eq!(got, want, "n = {n}");
+            // lehman returns *a* factor pair (the probe may find a larger divisor first),
+            // so compare against the ladder by "found or not", not by the exact pair.
+            match (lehman(n), ladder(n)) {
+                (None, None) => {}
+                (Some(f), Some(g)) => {
+                    assert_eq!(f.a * f.b, n, "n = {n}");
+                    assert!(1 < f.a && f.a <= f.b, "n = {n}");
+                    assert_eq!(n % g.a, 0);
+                }
+                (f, g) => panic!("n = {n}: lehman {:?} vs ladder {:?}", f, g),
+            }
         }
         for n in [1009u64 * 1013, 10007 * 10009, 99991 * 99989, 1009 * 1000003] {
             let f = lehman(n).unwrap();
@@ -747,6 +833,19 @@ mod tests {
             }
         }
         assert_eq!(icbrt(0), 0);
+    }
+
+    #[test]
+    fn lehman_probe_finds_close_pairs_cheaply() {
+        // a close pair is found by the probe at k = 1, before the trial division runs
+        let n = 1_000_000_007u64 * 1_000_000_009;
+        let f = lehman(n).unwrap();
+        assert_eq!(f.a * f.b, n);
+        assert!(f.tested < 1000, "tested = {}", f.tested);
+        // the probe budget is bounded for any n
+        assert!((1..=4096).contains(&probe_kmax(n)));
+        assert!((1..=4096).contains(&probe_kmax(u64::MAX)));
+        assert!(lehman(97).is_none());
     }
 
     #[test]
