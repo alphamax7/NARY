@@ -56,6 +56,16 @@ let r = nary::rung_size(3);                  // 400
 let kid = nary::child(899, nary::Rung { width: 1, a: 7, b: 3 }, 1);
 ```
 
+## Command line
+
+```sh
+cargo run --bin nary -- 889          # 7 * 127 (rung 1, 3 nodes tested)
+cargo run --bin nary -- --progress 899
+cargo run --bin nary -- --method lehman 899
+```
+
+`--method ladder|stream|wheel|lehman|cut`, `--wheel W` (default 30030), `-h`.
+
 ## Test
 
 ```sh

@@ -48,6 +48,8 @@ incremental and integer LLL, ≈ 1.7·10^4 after.
 14. **Benchmark `c_node` in Rust** — 53 ns per ladder node (`rustc -O`, 848-node walk
     repeated 20 000 times).
 15. **Literature note** — README "Related work": Pollard–Strassen, Hittmeir, Harvey.
+20. **Rust CLI binary** — `src/bin/nary.rs` (`cargo run --bin nary -- 889`): `--progress`,
+    `--method ladder|stream|wheel|lehman|cut`, `--wheel W`, `-h`; output matches the Python CLI.
 19. **Rust `ladder` streams (the patch's methodology)** — `ladder(n)` is now the 30030-wheel
     stream plus the closed-form `walk_cost`; `ladder_walk(n)` keeps the rung walk. Memory:
     130 MB → 11 MB for a 7-digit factor; 9-digit factor 0.07 s. Python's `ladder` fallback

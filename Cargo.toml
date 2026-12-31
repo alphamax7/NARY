@@ -9,3 +9,7 @@ license = "MIT"
 name = "nary"
 path = "src/lib.rs"
 crate-type = ["rlib", "cdylib"]
+
+[[bin]]
+name = "nary"
+path = "src/bin/nary.rs"

@@ -17,6 +17,32 @@ cargo test
 
 There is no binary target; use the library from a program or from `cargo test`.
 
+## Command line
+
+`nary` is a binary (also `cargo run --bin nary -- 889`):
+
+```sh
+cargo run --bin nary -- 889            # 7 * 127 (rung 1, 3 nodes tested)
+cargo run --bin nary -- 899            # 29 * 31 (rung 2, 16 nodes tested)
+cargo run --bin nary -- 97             # 97 is prime
+cargo run --bin nary -- --progress 899 # a progress line on stderr
+cargo run --bin nary -- --method lehman 899     # 29 * 31 (5 nodes tested)
+cargo run --bin nary -- --method cut 1022117    # the cut ladder + Coppersmith
+cargo run --bin nary -- --method wheel --wheel 30 899
+```
+
+Options: `-p/--progress`, `-m/--method ladder|stream|wheel|lehman|cut`, `--wheel W`
+(default 30030), `-h/--help`.  Exit code 2 on a usage error.  Output is the same line the
+Python CLI prints: `a * b (rung w, t nodes tested)`.
+
+Without cargo:
+
+```sh
+rustc --edition 2021 --crate-type lib src/lib.rs -o libnary.rlib
+rustc --edition 2021 --extern nary=libnary.rlib src/bin/nary.rs -o nary
+./nary 889
+```
+
 ## Try it on one number
 
 `examples/factor.rs` takes `n` on the command line (default 889):
