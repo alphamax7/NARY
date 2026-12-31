@@ -177,6 +177,9 @@ def ladder(n: int, progress: bool = False) -> Factor | None:
     """
     if _rust.available() and 0 <= n < (1 << 64):
         return _rust.ladder(n, progress=progress)
+    if not progress:
+        # Pure-Python fallback: the same walk, streamed (O(1) memory, same `tested`).
+        return ladder_stream(n)
     if n < 4:
         return None
     if n % 2 == 0:

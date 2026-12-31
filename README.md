@@ -31,7 +31,8 @@ trial division over the same candidates in digit order.
 | `consistent(n, node) -> bool` | `a * b == n (mod 10^width)`; true for every grown node |
 | `child(n, node, x) -> Rung` | The child whose next digit of `a` is `x`, with `b`'s digit forced |
 | `grow(n, node) -> Vec<Rung>` | The ten children of a node, ascending in `a` |
-| `ladder(n) -> Option<Factor>` | Smallest factor pair of `n`, or `None` when `n` is prime |
+| `ladder(n) -> Option<Factor>` | Smallest factor pair of `n`, or `None` when `n` is prime — streams the 30030 wheel (O(1) memory) and computes `width`/`tested` in closed form (`walk_cost`) |
+| `ladder_walk(n) -> Option<Factor>` | The same answer by really building the rungs: the teaching reference, O(4·10^(d−1)) memory |
 | `ladder_stream(n) -> Option<Factor>` | The same walk with O(1) memory: rung `k` is the ascending list of units mod `10^k` |
 | `ladder_wheel(n, wheel) -> Option<Factor>` | Same, testing only numbers coprime to `wheel` (10, 30, 210, 30030) |
 | `lehman(n) -> Option<Factor>` | Deterministic `O(n^(1/3))` factoring (Lehman) with a small-prime sieve; `width` is 0 |
@@ -41,7 +42,7 @@ trial division over the same candidates in digit order.
 | `lattice::choose_m(n, x_bound) -> usize` | The smallest lattice size `m` whose root bound covers `x_bound` |
 | `ffi::nary_*` (cdylib) | C ABI for the Python package: `python -m nary.build` then `nary.ladder(n)` runs in Rust |
 
-`ladder`, `ladder_stream` and `ladder_wheel` leave the ladder at rung 1 for even `n` and for multiples of 5, since those factors
+`ladder`, `ladder_walk`, `ladder_stream` and `ladder_wheel` leave the ladder at rung 1 for even `n` and for multiples of 5, since those factors
 are not coprime to 10. Products inside a rung use `u128`, so any `u64` input is safe from
 overflow.
 

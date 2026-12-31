@@ -140,3 +140,17 @@ ascending, and block `x` lies entirely below block `x+1`. By Lemma 1.4 the resul
 is a different algorithm entirely; both are proved in [06-lehman.md](06-lehman.md)
 (density `φ(W)/W`, the wheel's own primes being trial-divided first, and the Lehman window
 `n^(1/6)/(4√k)`).
+
+**Corollary 1.13 (closed-form `tested`, `walk_cost`).** When the walk first divides `n` at
+`a` (a unit, `d = digits(a)`), the number of nodes it has examined is
+
+$$
+\text{tested} = \frac{4\left(10^{d-1} - 1\right)}{9} + 4\left\lfloor \frac{a}{10} \right\rfloor + \operatorname{pos}(a \bmod 10),
+$$
+
+where `pos` is the 1-based place of the last digit in `(1, 3, 7, 9)`.
+
+*Proof.* Rungs `1..d−1` are fully walked: `Σ_{k=1}^{d-1} 4·10^{k−1} = 4(10^{d−1}−1)/9`
+nodes. In rung `d`, the units below `a` are the `4⌊a/10⌋` units of the earlier decades
+`0..⌊a/10⌋−1` plus the `pos(a mod 10) − 1` smaller unit digits of `a`'s own decade, and `a`
+itself is the next node. ∎

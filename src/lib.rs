@@ -136,19 +136,129 @@ pub fn grow(n: u64, node: Rung) -> Vec<Rung> {
     (0..10).map(|x| child_from(node, &pr, x)).collect()
 }
 
-/// Factor `n` by walking the digit ladder: start from the four unit digits and grow one
-/// digit at a time until a node divides `n`. Returns the smallest factor pair, or `None`
-/// when `n` is prime.
+/// The wheel modulus `2*3*5*7*11*13` and its odd primes: the candidates coprime to 10 are
+/// the units modulo `WHEEL` once 3, 7, 11 and 13 have been tried on their own.
+const WHEEL: u64 = 30030;
+const WHEEL_PRIMES: [u64; 4] = [3, 7, 11, 13];
+
+const fn wheel_units() -> [u64; 5760] {
+    let mut out = [0u64; 5760];
+    let mut i = 0;
+    let mut r = 1u64;
+    while r < WHEEL {
+        if r % 2 != 0 && r % 3 != 0 && r % 5 != 0 && r % 7 != 0 && r % 11 != 0 && r % 13 != 0 {
+            out[i] = r;
+            i += 1;
+        }
+        r += 1;
+    }
+    out
+}
+
+/// The 5760 residues in `[1, WHEEL)` coprime to `WHEEL`.
+static WHEEL_UNITS: [u64; 5760] = wheel_units();
+
+/// The number of decimal digits of `a` (`a >= 1`).
+fn digits(a: u64) -> u32 {
+    let mut d = 1;
+    let mut v = a;
+    while v >= 10 {
+        v /= 10;
+        d += 1;
+    }
+    d
+}
+
+/// The `(width, tested)` the rung walk reports when it first divides `n` at `a`.
 ///
-/// The walk visits every unit modulo `10^width`, so it examines about `4 * 10^(d - 1)`
-/// nodes for a factor of `d` digits.
+/// Rung `w` is exactly the units below `10^w` in ascending order (proof/01, Corollary
+/// 1.12), and the walk revisits every earlier node on each rung. So the nodes examined are
+/// the full rungs `1..width-1` — `4 * (10^(width-1) - 1) / 9` of them — plus the position
+/// of `a` inside rung `width`: `4 * (a / 10)` units in earlier decades, then its place in
+/// `(1, 3, 7, 9)`. No rung has to be built to know it.
+pub fn walk_cost(a: u64) -> (u32, u64) {
+    let width = digits(a);
+    let pos = match a % 10 {
+        1 => 1u64,
+        3 => 2,
+        7 => 3,
+        _ => 4,
+    };
+    let full = 4 * (pow10(width - 1) - 1) / 9;
+    (width, full + 4 * (a / 10) + pos)
+}
+
+/// The smallest divisor `a` of `n` with `1 < a <= limit` and `gcd(a, 10) == 1`, found by
+/// streaming the units modulo `WHEEL` (O(1) memory).
+///
+/// `on(width, tested_in_rung, rung_size)` is called for each unit tried, with the
+/// `(width, tested)` the rung walk would report at that `a`.
+fn smallest_unit_divisor<F: FnMut(u32, u64, u64)>(
+    n: u64,
+    limit: u64,
+    on: &mut F,
+) -> Option<u64> {
+    for &p in WHEEL_PRIMES.iter() {
+        if p <= limit && n % p == 0 {
+            return Some(p);
+        }
+    }
+    let mut base: u64 = 0;
+    while base <= limit {
+        for &u in WHEEL_UNITS.iter() {
+            let a = base + u;
+            if a > limit {
+                return None;
+            }
+            let (w, pos) = walk_cost(a);
+            on(w, pos, 4 * pow10(w - 1));
+            if a > 1 && n % a == 0 {
+                return Some(a);
+            }
+        }
+        base += WHEEL;
+    }
+    None
+}
+
+/// Factor `n` by streaming the ladder: the smallest factor pair, or `None` when `n` is
+/// prime.
+///
+/// Rung `w` is the units below `10^w` in ascending order, so the walk is trial division in
+/// disguise (proof/01, Corollary 1.12). This streams the candidates through the 30030
+/// wheel — O(1) memory — and computes `width` and `tested` in closed form with
+/// [`walk_cost`], so the answer is exactly the one [`ladder_walk`] gives.
 pub fn ladder(n: u64) -> Option<Factor> {
     ladder_with(n, |_, _, _| {})
 }
 
-/// `ladder` with a progress callback: `on(width, tested_in_rung, rung_size)` is called
-/// after every node the walk tests (the FFI uses this for the Python progress bar).
+/// `ladder` with a progress callback: `on(width, tested_in_rung, rung_size)` is called for
+/// every candidate tried (the FFI uses this for the Python progress bar).
 pub fn ladder_with<F: FnMut(u32, u64, u64)>(n: u64, mut on: F) -> Option<Factor> {
+    if n < 4 {
+        return None;
+    }
+    if n % 2 == 0 {
+        return Some(Factor { a: 2, b: n / 2, width: 1, tested: 1 });
+    }
+    if n % 5 == 0 && n % 3 != 0 {
+        let q = n / 5;
+        if q < 2 {
+            return None;
+        }
+        return Some(Factor { a: 5, b: q, width: 1, tested: 1 });
+    }
+    let a = smallest_unit_divisor(n, isqrt(n), &mut on)?;
+    let (width, tested) = walk_cost(a);
+    Some(Factor { a, b: n / a, width, tested })
+}
+
+/// The digit ladder walked for real: grow the rungs digit by digit and test every node.
+///
+/// Needs `O(4 * 10^(d - 1))` memory for a factor of `d` digits, because it keeps a whole
+/// rung of `Rung` values alive. Kept for teaching and for cross-checking [`ladder`], which
+/// returns the same `Factor` in O(1) memory.
+pub fn ladder_walk(n: u64) -> Option<Factor> {
     if n < 4 {
         return None;
     }
@@ -171,12 +281,8 @@ pub fn ladder_with<F: FnMut(u32, u64, u64)>(n: u64, mut on: F) -> Option<Factor>
     let mut width: u32 = 1;
     let mut tested: u64 = 0;
     loop {
-        let rung_size = rung.len() as u64;
-        let mut in_rung: u64 = 0;
         for node in &rung {
             tested += 1;
-            in_rung += 1;
-            on(width, in_rung, rung_size);
             if node.a > 1 && node.a <= limit && n % node.a == 0 {
                 return Some(Factor { a: node.a, b: n / node.a, width, tested });
             }
@@ -644,6 +750,19 @@ mod tests {
         let m = 1_000_003u64 * 1_000_000_000_039;
         let g = lehman(m).unwrap();
         assert_eq!((g.a, g.b), (1_000_003, 1_000_000_000_039));
+    }
+
+    #[test]
+    fn streaming_ladder_matches_the_walk() {
+        for n in 4u64..4000 {
+            assert_eq!(ladder(n), ladder_walk(n), "n = {n}");
+        }
+        for n in [1009u64 * 1013, 10007 * 10009, 1009 * 1000003, 99991 * 99989] {
+            assert_eq!(ladder(n), ladder_walk(n), "n = {n}");
+        }
+        assert_eq!(ladder(889), Some(Factor { a: 7, b: 127, width: 1, tested: 3 }));
+        assert_eq!(walk_cost(29), (2, 16));
+        assert_eq!(walk_cost(1009), (4, 848));
     }
 
     #[test]

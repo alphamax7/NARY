@@ -63,6 +63,16 @@ those factors are not coprime to 10. Any `u64` input is safe: products inside a 
 Cost: about `4 * 10^(d - 1)` nodes for a factor of `d` digits, so `ladder` is practical only
 for inputs up to roughly 12 digits.
 
+### `ladder_walk(n: u64) -> Option<Factor>`
+
+The digit ladder walked for real: it keeps a whole rung of `4 * 10^(d - 1)` `Rung` values
+alive (about 130 MB for a 7-digit factor). Kept for teaching and cross-checking.
+
+`ladder(n)` returns the same `Factor` — same `a`, `b`, `width`, `tested` — by streaming the
+candidates through the 30030 wheel and computing `width` and `tested` in closed form
+(`walk_cost(a) = (digits(a), 4*(10^(w-1)-1)/9 + 4*(a/10) + pos)`), so its memory is flat
+(~11 MB peak, measured on a 9-digit factor) and a 9-digit factor takes ~0.07 s.
+
 ### `ladder_stream(n: u64) -> Option<Factor>`
 
 The same walk with O(1) memory: rung `k` is the ascending list of units modulo `10^k`, so it

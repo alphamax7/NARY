@@ -21,7 +21,8 @@ class RustBackendTests(unittest.TestCase):
     def test_progress_goes_through_the_rust_callback(self) -> None:
         self.assertEqual(ladder(899, progress=True), ladder(899))
         self.assertEqual(ladder_cut(1009 * 1013, progress=True), ladder_cut(1009 * 1013))
-        # the callback is driven by Rust: count its calls for 899 (4 + 12 nodes)
+        # the callback is driven by Rust: one call per wheel unit tried for 899
+        # (1, 17, 19, 23, 29), reporting the rung position the walk would report
         import ctypes
 
         from nary import _rust
@@ -33,9 +34,9 @@ class RustBackendTests(unittest.TestCase):
         found = lib._cdll.nary_ladder_progress(ctypes.c_uint64(899), buf, cb, None)
         self.assertEqual(found, 1)
         self.assertEqual(list(buf), [29, 31, 2, 16])
-        self.assertEqual(len(calls), 16)
+        self.assertEqual(len(calls), 5)
         self.assertEqual(calls[0], (1, 1, 4))
-        self.assertEqual(calls[-1], (2, 12, 40))
+        self.assertEqual(calls[-1], (2, 16, 40))
 
     def test_backend_agrees_across_its_own_methods(self) -> None:
         r = _rust

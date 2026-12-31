@@ -90,8 +90,9 @@ class _Backend:
                 bar = open_bar(f"{prefix} {width} ({total} nodes)", total)
                 bars[width] = bar
                 last[width] = 0
-            if bar is not None:
-                bar.update(tested - last[width])
+            delta = tested - last[width]
+            if bar is not None and delta > 0:
+                bar.update(delta)
             last[width] = tested
 
         buf = (ctypes.c_uint64 * 4)()
