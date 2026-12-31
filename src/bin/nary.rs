@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! nary 889                      7 * 127 (rung 1, 3 nodes tested)
-//! nary --progress 899           same, with a progress line on stderr
+//! nary --progress 899           same, with a progress bar on stderr
 //! nary --method lehman 899      deterministic O(n^(1/3)) instead of the ladder
 //! nary --method cut 1009*1013   the cut ladder finished by Coppersmith
 //! ```
@@ -18,7 +18,7 @@ extern "C" {
     fn isatty(fd: i32) -> i32;
 }
 
-/// True when stderr is a terminal (the progress line then redraws in place).
+/// True when stderr is a terminal (the progress bar then redraws in place).
 fn stderr_is_tty() -> bool {
     #[cfg(unix)]
     {
@@ -109,7 +109,7 @@ usage: nary [OPTIONS] N
 Factor N with the least-significant-digit ladder.
 
 Options:
-  -p, --progress     show a progress line on stderr (ladder method)
+  -p, --progress     show a progress bar on stderr (ladder and big methods)
   -m, --method M     ladder (default), stream, sieve, wheel, lehman, cut or big
       --wheel W      wheel modulus for --method wheel (default 30030, a multiple of 30)
   -h, --help         show this help
