@@ -32,7 +32,11 @@ cargo run --bin nary -- --method wheel --wheel 30 899
 ```
 
 Options: `-p/--progress`, `-m/--method ladder|stream|wheel|lehman|cut`, `--wheel W`
-(default 30030), `-h/--help`.  Exit code 2 on a usage error.  Output is the same line the
+(default 30030), `-h/--help`.  Exit code 2 on a usage error.
+
+`N` must fit in `u64` (up to 18446744073709551615, 20 digits); a larger number gets
+`too large for u64: ... the Rust ladder is u64-only`.  For bigger `N` use the Python
+package (`python -m nary --rho N`), which has arbitrary-precision integers.  Output is the same line the
 Python CLI prints: `a * b (rung w, t nodes tested)`.
 
 Without cargo:

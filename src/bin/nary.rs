@@ -126,7 +126,23 @@ fn parse(args: &[String]) -> Result<Opts, String> {
     if rest.len() != 1 {
         return Err(USAGE.to_string());
     }
-    let n: u64 = rest[0].parse().map_err(|_| format!("not an integer: {}", rest[0]))?;
+    let text = rest[0].trim();
+    let n: u64 = match text.parse() {
+        Ok(v) => v,
+        Err(_) => {
+            // A plain run of digits that overflows u64 gets its own message: the crate is
+            // u64-only, and "not an integer" would be misleading.
+            if !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit()) {
+                return Err(format!(
+                    "too large for u64: {} (max {}, {} digits); the Rust ladder is u64-only",
+                    text,
+                    u64::MAX,
+                    text.len()
+                ));
+            }
+            return Err(format!("not an integer: {}", rest[0]));
+        }
+    };
     Ok(Opts { progress, method, wheel, n })
 }
 
@@ -199,6 +215,16 @@ mod tests {
         assert_eq!(o.n, 899);
         let o = parse(&a(&["899", "-p", "--method", "lehman", "--wheel", "210"])).unwrap();
         assert_eq!((o.progress, o.method.as_str(), o.wheel), (true, "lehman", 210));
+    }
+
+    #[test]
+    fn a_number_above_u64_says_so() {
+        let e = parse(&a(&["1385714527346956804281479401"])).unwrap_err();
+        assert!(e.starts_with("too large for u64: 1385714527346956804281479401"), "{e}");
+        assert!(e.contains("u64-only"));
+        // 20 digits can still be out of range (18446744073709551615 is the max)
+        assert!(parse(&a(&["18446744073709551616"])).unwrap_err().starts_with("too large for u64"));
+        assert!(parse(&a(&["18446744073709551615"])).is_ok());
     }
 
     #[test]

@@ -53,6 +53,7 @@ Command line:
 python -m nary 899            # 29 * 31 (rung 2, 16 nodes tested)
 python -m nary 97             # 97 is prime
 python -m nary --progress 899  # same, with a tqdm bar per rung when tqdm is installed
+python -m nary --rho 1385714527346956804281479401   # 33951954458761 * 40813984038241 (Pollard rho)
 ```
 
 After `pip install .`, the same command is `nary 899`.

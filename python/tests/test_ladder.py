@@ -102,6 +102,27 @@ class LadderTests(unittest.TestCase):
         self.assertEqual(ladder(899, progress=True), ladder(899))
         self.assertEqual(ladder(143, progress=True), ladder(143))
 
+    def test_cli_rho_and_usage(self) -> None:
+        import io
+        from contextlib import redirect_stderr, redirect_stdout
+
+        from nary.__main__ import main
+
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            self.assertEqual(main(["--rho", "1385714527346956804281479401"]), 0)
+        self.assertEqual(out.getvalue().strip(), "33951954458761 * 40813984038241")
+
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            self.assertEqual(main(["--rho", "97"]), 0)
+        self.assertEqual(out.getvalue().strip(), "97 is prime")
+
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            self.assertEqual(main([]), 2)
+        self.assertIn("usage: nary", err.getvalue())
+
     def test_bad_arguments(self) -> None:
         with self.assertRaises(ValueError):
             child(899, Rung(width=1, a=7, b=7), 10)
